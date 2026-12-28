@@ -11,6 +11,7 @@
 | `x-twitter-nfb/` | `com.nfb.tweak` | X (Twitter) | NeoFreeBird 7.3.0 重打包 + 简体中文汉化（上游 GPL-3.0，已从源里下架，源码存档） |
 | `x-twitter-nfx/` | `com.bandarhl.bhtwitter` | X (Twitter) | BHTwitter / NFX 7.2 (X 12.39) 重打包 + NFXSettingsRow 辅助源码（第三方 dylib/bundle 不入库） |
 | `weifeng/` | `com.pandan.weifengadclean` | 威锋 | 从 7.1.1 去广告 IPA 提取并适配 7.1.2；只保留脚本/文档，第三方 dylib 和解密 App 不入库 |
+| `tesla-livecam/` | `com.pandan.teslalivecam` | Tesla（iOS 4.63.5） | 解锁国区实时摄像头入口 + 移除账户待办横幅 + 钥匙串 access group 修复；root postinst 改 `main.jsbundle`，dylib 跑 GOT hook |
 
 ## 构建
 

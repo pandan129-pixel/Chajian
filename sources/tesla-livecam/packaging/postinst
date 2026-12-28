@@ -1,0 +1,52 @@
+#!/bin/sh
+# root 权限：给已安装的 Tesla 4.63.5 App 打 main.jsbundle 补丁。
+# 路径兼容 roothide（/usr 或 /var/jb）与 rootless（/var/jb）。
+set +e
+
+JB=/var/jb
+
+# 1) 原生 root 工具（需要可 exec；roothide 先加 trustcache）
+TOOL=""
+for t in "$JB/usr/libexec/teslalivecam-patcher" /usr/libexec/teslalivecam-patcher; do
+    if [ -x "$t" ]; then
+        TOOL="$t"
+        break
+    fi
+done
+if [ -n "$TOOL" ]; then
+    for jbctl in "$JB/basebin/jbctl" /var/jb/basebin/jbctl /basebin/jbctl; do
+        if [ -x "$jbctl" ]; then
+            "$jbctl" trustcache add "$TOOL" >/dev/null 2>&1
+            break
+        fi
+    done
+    "$TOOL" --patch-all 2>&1
+fi
+
+# 2) 兜底：bash 脚本（不依赖新二进制 exec / trustcache，只需要 coreutils）
+SCRIPT=""
+for s in "$JB/usr/libexec/teslalivecam-patch.sh" /usr/libexec/teslalivecam-patch.sh; do
+    if [ -f "$s" ]; then
+        SCRIPT="$s"
+        break
+    fi
+done
+if [ -n "$SCRIPT" ]; then
+    BASH_BIN=""
+    for b in "$JB/usr/bin/bash" /usr/bin/bash /bin/bash; do
+        if [ -x "$b" ]; then
+            BASH_BIN="$b"
+            break
+        fi
+    done
+    if [ -z "$BASH_BIN" ]; then
+        BASH_BIN=$(command -v bash 2>/dev/null)
+    fi
+    if [ -n "$BASH_BIN" ]; then
+        "$BASH_BIN" "$SCRIPT" 2>&1
+    else
+        echo "bash not found; skip shell patcher" >&2
+    fi
+fi
+
+exit 0

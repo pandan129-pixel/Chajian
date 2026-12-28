@@ -147,21 +147,53 @@ MD5sum: eb12ace7362380af0bd767386a47245b
 SHA1: 0793f878232f4322a6f76bffa4ab0db8c2d791bd
 SHA256: a60c0ae5c370befa4ec0b8af3b19615a137e7dc66d7422123f9a625728697fd5
 
+Package: com.pandan.teslalivecam
+Name: Tesla 实时摄像头 (LiveCam)
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Section: Tweaks
+Priority: optional
+Maintainer: pandan
+Author: pandan
+Depends: firmware (>= 17.0), mobilesubstrate
+Description: 解锁国区 Tesla iOS 4.63.5 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在 4.63.5 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
+Filename: ./debs/com.pandan.teslalivecam_1.0.0_iphoneos-arm64.deb
+Size: 40936
+MD5sum: eeb64cb00f334a17f6bfe30c9550242e
+SHA1: 0054121be042301ea2d5bd8e3574c146a3a76829
+SHA256: 3c4fa0e5667aa84b5c88236528f4129e51a92f4591f2e082d1c1c47d013682ad
+
+Package: com.pandan.teslalivecam
+Name: Tesla 实时摄像头 (LiveCam)
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Section: Tweaks
+Priority: optional
+Maintainer: pandan
+Author: pandan
+Depends: firmware (>= 17.0), mobilesubstrate
+Description: 解锁国区 Tesla iOS 4.63.5 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在 4.63.5 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
+Filename: ./debs/com.pandan.teslalivecam_1.0.0_iphoneos-arm64e.deb
+Size: 40914
+MD5sum: 5f40513dbf0f41e09603fa349a14ba56
+SHA1: 4080b6de02af7620e1cf0bd14e2c8f71542df6d5
+SHA256: 25700543908f23fc0a3b25da57c95e24118ac27ae7127c289f31715038f2ad8f
+
 Package: com.pandan.watrans
 Name: WATrans
-Version: 0.6.0
+Version: 0.8.2
 Architecture: iphoneos-arm64e
 Section: Tweaks
 Maintainer: Pandan
 Author: Pandan
 Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 15.0)
-Installed-Size: 304
+Installed-Size: 336
 Description: WhatsApp / WhatsApp Business DeepSeek 翻译插件（发送前翻译·自动跟随对方语言 + 双方消息自动内联翻译·持久缓存 + 长按消息内联译文）
-Filename: ./debs/com.pandan.watrans_0.6.0_iphoneos-arm64e.deb
-Size: 46718
-MD5sum: 92277c2ed994dc58f0fec90ade7ae567
-SHA1: 41e8a98bfcdb06668e1c5ccb70ce343431a11696
-SHA256: 7a0620bfd7a3fbfa8c6c8f91b054981d9d71c52e716245b73f782b64c568b393
+Filename: ./debs/com.pandan.watrans_0.8.2_iphoneos-arm64e.deb
+Size: 55366
+MD5sum: 6a478bfe3c042078117ad1e9e96ee775
+SHA1: bb880c96c38bed12d44b04b28349b6d51a9be907
+SHA256: 758064b68294804ddee548e8055f834dc3d711859fed1089b30011408ddf7d1d
 
 Package: com.pandan.weifengadclean
 Name: 威锋去广告 WeifengAdClean

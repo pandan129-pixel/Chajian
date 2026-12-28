@@ -12,7 +12,7 @@ DST="$WS/repo/sources"
 echo "[sources] $WS -> $DST"
 mkdir -p "$DST"
 # 只重建由本脚本管理的四个项目，保留 sources/ 下其它手工目录
-for p in jbb xianyu-duo crash-analyzer-pro amap-splash x-twitter-nfb x-twitter-nfx weifeng; do
+for p in jbb xianyu-duo crash-analyzer-pro amap-splash x-twitter-nfb x-twitter-nfx weifeng tesla-livecam; do
     rm -rf "$DST/$p"
 done
 rm -f "$DST/README.md"
@@ -93,6 +93,14 @@ cp "$WS/weifeng/README.md" "$DST/weifeng/"
 for p in packaging scripts docs tools; do
     [ -d "$WS/weifeng/$p" ] && \
         copy_dir "weifeng/$p" "weifeng/$p"
+done
+
+# ---- tesla-livecam ---------------------------------------------------
+mkdir -p "$DST/tesla-livecam/docs"
+cp "$WS/plugins/tesla-livecam/README.md" "$DST/tesla-livecam/"
+for p in src packaging scripts docs; do
+    [ -d "$WS/plugins/tesla-livecam/$p" ] && \
+        copy_dir "plugins/tesla-livecam/$p" "tesla-livecam/$p"
 done
 
 # ---- clean + sanitize ------------------------------------------------

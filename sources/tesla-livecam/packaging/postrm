@@ -1,0 +1,15 @@
+#!/bin/sh
+# 卸载时把 postinst 打过补丁的 main.jsbundle 还原成备份（若存在）。
+case "$1" in
+    remove|purge)
+        for app in /var/containers/Bundle/Application/*/Tesla*.app; do
+            [ -d "$app" ] || continue
+            backup="$app/main.jsbundle.teslalivecam.orig"
+            if [ -f "$backup" ]; then
+                cat "$backup" > "$app/main.jsbundle" 2>/dev/null && rm -f "$backup"
+            fi
+            rm -f "$app/main.jsbundle.teslalivecam.tmp"
+        done
+        ;;
+esac
+exit 0

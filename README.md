@@ -2,7 +2,7 @@
 
 源地址：<https://pandan129-pixel.github.io/Chajian/>
 
-插件源码：`sources/`（jbb / 闲鱼助手+存图 / AI 日志分析 / 高德 NoAds）
+插件源码：`sources/`（jbb / 闲鱼助手+存图 / AI 日志分析 / 高德 NoAds / Tesla 实时摄像头）
 
 把 `plugins/*/dist`、`jbb/dist`、`jb-bypass/dist`、`debs-in/` 里的 `.deb`
 汇总成一个 Sileo / Cydia 可直接添加的 apt 源。模仿的是 opa334、roothide 这种
@@ -89,7 +89,7 @@ exclude_packages = com.bandarhl.bhtwitter com.pandan.xianyu322
 ```
 
 当前收录：`jbb`、`BHTwitter / NFX 7.2 (X 12.39)`、`闲鱼助手+存图`、`AI 日志分析 Pro`、
-`高德 NoAds`、`WCLite`、`小红薯(去公告)`、`WATrans`、`威锋NoAds`、
+`高德 NoAds`、`Tesla 实时摄像头 LiveCam`、`WCLite`、`小红薯(去公告)`、`WATrans`、`威锋NoAds`、
 `威锋去广告 WeifengAdClean`、`NTQQ_AntiRecall 1.6.2`。外部 deb 都放在 `debs-in/`，
 来源和校验和见 `debs-in/README.md`。
 
@@ -177,7 +177,7 @@ sh scripts/update.sh
 - `git pull --rebase` 拉远端
 - 扫描 `../plugins/*/dist`、`../jbb/dist`、`../jb-bypass/dist`、`debs-in/`
 - 按 dpkg 版本规则，每个包 × 每个架构取最新版
-- 同步 `sources/`（jbb / 闲鱼 / AI 日志 / 高德）
+- 同步 `sources/`（jbb / 闲鱼 / AI 日志 / 高德 / Tesla 实时摄像头）
 - 重建 `Packages` / `Release` / `index.html`
 - `commit` + `push`；推送被拒会自动 rebase 重试
 
