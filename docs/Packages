@@ -149,35 +149,35 @@ SHA256: a60c0ae5c370befa4ec0b8af3b19615a137e7dc66d7422123f9a625728697fd5
 
 Package: com.pandan.teslalivecam
 Name: Tesla 实时摄像头 (LiveCam)
-Version: 1.0.1
+Version: 1.0.2
 Architecture: iphoneos-arm64
 Section: Tweaks
 Priority: optional
 Maintainer: pandan
 Author: pandan
 Depends: firmware (>= 17.0), mobilesubstrate
-Description: 解锁国区 Tesla iOS 4.63.5 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在 4.63.5 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
-Filename: ./debs/com.pandan.teslalivecam_1.0.1_iphoneos-arm64.deb
-Size: 42800
-MD5sum: 5ce2f8aebcebd198332dc4cd3424d8d1
-SHA1: 2945aa8c13c4dd30bb27e72fec95eb3e1299485d
-SHA256: 81fbacd1b4a51479385586bd6b035b18be92191eb15267b814bef910566a9f58
+Description: 解锁国区 Tesla iOS 4.63.5 / 4.64.1 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在匹配版本的 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
+Filename: ./debs/com.pandan.teslalivecam_1.0.2_iphoneos-arm64.deb
+Size: 45504
+MD5sum: ab3508004d363502dd97376e659a7b6e
+SHA1: a6d2131be1c99820f9b8dabc4e258aad2f313a80
+SHA256: f1eb257de319655fcaa59dc66fa8d6c3db729c3e938a8bb5fa6e590d1adc6970
 
 Package: com.pandan.teslalivecam
 Name: Tesla 实时摄像头 (LiveCam)
-Version: 1.0.1
+Version: 1.0.2
 Architecture: iphoneos-arm64e
 Section: Tweaks
 Priority: optional
 Maintainer: pandan
 Author: pandan
 Depends: firmware (>= 17.0), mobilesubstrate
-Description: 解锁国区 Tesla iOS 4.63.5 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在 4.63.5 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
-Filename: ./debs/com.pandan.teslalivecam_1.0.1_iphoneos-arm64e.deb
-Size: 42788
-MD5sum: 8b56a2275f583227dd2a58ae955a9aee
-SHA1: c2ffa624d2ea04fdfe43052e2e3a4a60ecbd9558
-SHA256: fd4aba0c8bc761a087a43455b516ca5ac9cfe65945beb1d160bf486e9ba84164
+Description: 解锁国区 Tesla iOS 4.63.5 / 4.64.1 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在匹配版本的 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
+Filename: ./debs/com.pandan.teslalivecam_1.0.2_iphoneos-arm64e.deb
+Size: 45488
+MD5sum: 5cf8cd90298e475b8825ba400e5c3106
+SHA1: da44639fd9d87da0596854c0b0ff71827167e69a
+SHA256: db5ac4e43e182fcda818d4077a70fadc2ed9766c4cbe8a5716341e96f62ac5c2
 
 Package: com.pandan.watrans
 Name: WATrans

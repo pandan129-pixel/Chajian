@@ -1,13 +1,7 @@
 #!/bin/bash
 # teslalivecam-patch.sh — root 侧兜底补丁脚本（bash + coreutils）
 # 当原生 teslalivecam-patcher 无法 exec（trustcache 不可用等）时由 deb postinst 调用。
-# 只处理 Tesla iOS 4.63.5 原版 main.jsbundle（130,755,079 B, md5 e57981...）。
-
-SIZE=130755079
-ORIG_MD5=e57981d142202c119183483525663411
-PATCHED_MD5=4306efc42e047554a87ccfbd95469e93
-BACKUP_SUFFIX=.teslalivecam.orig
-TMP_SUFFIX=.teslalivecam.tmp
+# 支持：Tesla iOS 4.63.5 (130755079 B) 与 4.64.1 (147321515 B)。
 
 # dpkg postinst 的 PATH 不一定包含 rootless / roothide 的 coreutils 目录
 for d in /var/jb/usr/bin /var/jb/bin /usr/bin /bin /rootfs/var/jb/usr/bin; do
@@ -18,9 +12,22 @@ for d in /var/jb/usr/bin /var/jb/bin /usr/bin /bin /rootfs/var/jb/usr/bin; do
 done
 export PATH
 
+BACKUP_SUFFIX=.teslalivecam.orig
+TMP_SUFFIX=.teslalivecam.tmp
+
 for tool in md5sum sha1sum dd head wc tr cp mv; do
     command -v "$tool" >/dev/null 2>&1 || { echo "missing tool: $tool"; exit 0; }
 done
+
+# "92ab18" -> 原始字节（经八进制转义，兼容 bash 3/5 的 printf %b）
+write_hex() {
+    local hex="$1" esc="" i byte
+    for ((i = 0; i < ${#hex}; i += 2)); do
+        byte=$((16#${hex:i:2}))
+        esc+=$(printf '\\%03o' "$byte")
+    done
+    printf '%b' "$esc"
+}
 
 patch_bundle() {
     local app="$1"
@@ -29,20 +36,39 @@ patch_bundle() {
 
     local sz
     sz=$(wc -c < "$f" | tr -d ' \t')
-    if [ "$sz" != "$SIZE" ]; then
-        echo "unsupported main.jsbundle size $sz: $f"
-        return 0
-    fi
+
+    local orig patched spec off len i
+    local -a funcs jmp_off jmp_new
+    case "$sz" in
+        130755079)
+            orig=e57981d142202c119183483525663411
+            patched=4306efc42e047554a87ccfbd95469e93
+            funcs=("0x03B88A38 101" "0x03D78936 77" "0x0322073D 34" "0x041DA581 170")
+            jmp_off=("0x03D2D581" "0x03D2DCB2" "0x03D2DCF4" "0x03D2DD1E" "0x03D2DD4D")
+            jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
+            ;;
+        147321515)
+            orig=d464fc0af01e259dd2db337d4087f4f5
+            patched=1fa89dcdaba9ae7a9a5314240e841cbd
+            funcs=("0x045BB97D 101" "0x047EF5B9 77" "0x03C4442B 34" "0x04DBAA08 213")
+            jmp_off=("0x047A4A36" "0x047A5185" "0x047A51C7" "0x047A51F1" "0x047A5220")
+            jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
+            ;;
+        *)
+            echo "unsupported main.jsbundle size $sz: $f"
+            return 0
+            ;;
+    esac
 
     local md5
     md5=$(md5sum "$f")
     md5=${md5%% *}
-    if [ "$md5" = "$PATCHED_MD5" ]; then
+    if [ "$md5" = "$patched" ]; then
         echo "main.jsbundle already patched: $f"
         return 0
     fi
-    if [ "$md5" != "$ORIG_MD5" ]; then
-        echo "unsupported main.jsbundle md5=$md5: $f"
+    if [ "$md5" != "$orig" ]; then
+        echo "main.jsbundle md5 mismatch (size $sz): $md5 -> skip $f"
         return 0
     fi
 
@@ -57,8 +83,7 @@ patch_bundle() {
     cp "$f" "$tmp" || { echo "create temp failed: $tmp"; return 1; }
 
     # 4 个门控函数整体替换为 78 00 5c 00 + 0x00 填充
-    local spec off len
-    for spec in "0x03B88A38 101" "0x03D78936 77" "0x0322073D 34" "0x041DA581 170"; do
+    for spec in "${funcs[@]}"; do
         off=$(( ${spec%% *} ))
         len=${spec##* }
         dd if=/dev/zero of="$tmp" bs=1 seek="$off" count="$len" conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
@@ -66,32 +91,31 @@ patch_bundle() {
     done
 
     # 5 处横幅行 JmpFalse -> Jmp + Unreachable
-    printf '\x8e\x71\x00' | dd of="$tmp" bs=1 seek=$((0x03D2D581)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
-    printf '\x8e\x3c\x00' | dd of="$tmp" bs=1 seek=$((0x03D2DCB2)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
-    printf '\x8e\x24\x00' | dd of="$tmp" bs=1 seek=$((0x03D2DCF4)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
-    printf '\x8e\x29\x00' | dd of="$tmp" bs=1 seek=$((0x03D2DD1E)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
-    printf '\x8e\x24\x00' | dd of="$tmp" bs=1 seek=$((0x03D2DD4D)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
+    for i in "${!jmp_off[@]}"; do
+        off=$(( jmp_off[i] ))
+        write_hex "${jmp_new[i]}" | dd of="$tmp" bs=1 seek="$off" conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
+    done
 
     # 末尾 20 字节 = sha1(file[:-20])
-    local hex
-    hex=$(head -c $((SIZE - 20)) "$tmp" | sha1sum)
+    local hex esc=""
+    hex=$(head -c $((sz - 20)) "$tmp" | sha1sum)
     hex=${hex%% *}
     if [ ${#hex} -ne 40 ]; then
         echo "sha1 failed"
         rm -f "$tmp"
         return 1
     fi
-    local esc="" i byte
+    local i byte
     for ((i = 0; i < 40; i += 2)); do
         byte=$((16#${hex:i:2}))
         esc+=$(printf '\\%03o' "$byte")
     done
-    printf '%b' "$esc" | dd of="$tmp" bs=1 seek=$((SIZE - 20)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
+    printf '%b' "$esc" | dd of="$tmp" bs=1 seek=$((sz - 20)) conv=notrunc 2>/dev/null || { rm -f "$tmp"; return 1; }
 
     local pmd5
     pmd5=$(md5sum "$tmp")
     pmd5=${pmd5%% *}
-    if [ "$pmd5" != "$PATCHED_MD5" ]; then
+    if [ "$pmd5" != "$patched" ]; then
         echo "patched md5 mismatch ($pmd5), keeping original"
         rm -f "$tmp"
         return 1
@@ -100,7 +124,7 @@ patch_bundle() {
     chown mobile:mobile "$tmp" 2>/dev/null
     mv -f "$tmp" "$f" || { echo "rename failed: $f"; rm -f "$tmp"; return 1; }
     chmod 644 "$f" 2>/dev/null
-    echo "main.jsbundle patched OK (md5=$pmd5): $f"
+    echo "main.jsbundle patched OK (size $sz, md5=$pmd5): $f"
     return 0
 }
 

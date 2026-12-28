@@ -123,31 +123,53 @@ static OSStatus tl_delete(CFDictionaryRef query) {
     return r;
 }
 
-// Tesla 4.63.5 主程序 __DATA_CONST,__got 中 4 个 SecItem* 槽位（相对 Mach-O 头）
-#define SLOT_ADD    0x3b7a808UL
-#define SLOT_COPY   0x3b7a810UL
-#define SLOT_DELETE 0x3b7a818UL
-#define SLOT_UPDATE 0x3b7a820UL
+// 已知 Tesla 版本的 __DATA_CONST,__got 中 4 个 SecItem* 槽位（相对 Mach-O 头）
+//   4.63.5 / 4.64.1 均由对应真机 Arm64 主程序 dyld_info -fixups 核对得到
+typedef struct {
+    const char *name;
+    uintptr_t add;
+    uintptr_t copy;
+    uintptr_t del;
+    uintptr_t update;
+} TLGotLayout;
+
+static const TLGotLayout kGotLayouts[] = {
+    { "4.63.5", 0x3b7a808UL, 0x3b7a810UL, 0x3b7a818UL, 0x3b7a820UL },
+    { "4.64.1", 0x3cde228UL, 0x3cde230UL, 0x3cde238UL, 0x3cde240UL },
+};
 
 static uintptr_t TLStripPtr(const void *p) {
     return (uintptr_t)ptrauth_strip(p, ptrauth_key_function_pointer);
 }
 
-static void TLHookSlot(uintptr_t off, const char *name, void *replacement, void **origStore) {
-    const struct mach_header_64 *hdr = (const struct mach_header_64 *)_dyld_get_image_header(0);
-    if (hdr == NULL || hdr->magic != MH_MAGIC_64 || hdr->filetype != MH_EXECUTE) {
-        TLLog(@"main image header check failed; skip %s", name);
-        return;
+// RootHide/roothide 会在 image 0 注入 systemhook dylib，不能假设 image 0 是主程序；
+// 遍历 _dyld image list，取第一个 MH_EXECUTE（App 主二进制）。
+static const struct mach_header_64 *TLMainExecutableHeader(void) {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const struct mach_header_64 *hdr =
+            (const struct mach_header_64 *)_dyld_get_image_header(i);
+        if (hdr != NULL && hdr->magic == MH_MAGIC_64 && hdr->filetype == MH_EXECUTE) {
+            return hdr;
+        }
     }
+    return NULL;
+}
+
+static BOOL TLSlotMatches(const struct mach_header_64 *hdr, uintptr_t off, const char *name) {
     uintptr_t addr = (uintptr_t)hdr + off;
     void *bound = NULL;
     memcpy(&bound, (const void *)addr, sizeof(bound));
     void *expected = dlsym(RTLD_DEFAULT, name);
-    if (bound == NULL || expected == NULL || TLStripPtr(bound) != TLStripPtr(expected)) {
-        TLLog(@"GOT mismatch for %s (slot=%p expected=%p); binary not 4.63.5? skip", name, bound, expected);
-        return;
-    }
+    if (bound == NULL || expected == NULL) return NO;
+    return TLStripPtr(bound) == TLStripPtr(expected);
+}
 
+static void TLHookSlot(const struct mach_header_64 *hdr, uintptr_t off, const char *name,
+                       void *replacement, void **origStore) {
+    uintptr_t addr = (uintptr_t)hdr + off;
+    void *bound = NULL;
+    memcpy(&bound, (const void *)addr, sizeof(bound));
     long ps = getpagesize();
     uintptr_t page = addr & ~(uintptr_t)(ps - 1);
     kern_return_t kr = vm_protect(mach_task_self(), (vm_address_t)page, (vm_size_t)ps, false,
@@ -165,10 +187,31 @@ static void TLHookSlot(uintptr_t off, const char *name, void *replacement, void 
 }
 
 static void TLInstallKeychainFix(void) {
-    TLHookSlot(SLOT_ADD,    "SecItemAdd",           (void *)tl_add,    (void **)&orig_add);
-    TLHookSlot(SLOT_COPY,   "SecItemCopyMatching",  (void *)tl_copy,   (void **)&orig_copy);
-    TLHookSlot(SLOT_DELETE, "SecItemDelete",        (void *)tl_delete, (void **)&orig_delete);
-    TLHookSlot(SLOT_UPDATE, "SecItemUpdate",        (void *)tl_update, (void **)&orig_update);
+    const struct mach_header_64 *hdr = TLMainExecutableHeader();
+    if (hdr == NULL) {
+        TLLog(@"main executable header not found in dyld image list; skip keychain hook");
+        return;
+    }
+    const TLGotLayout *layout = NULL;
+    for (size_t i = 0; i < sizeof(kGotLayouts) / sizeof(kGotLayouts[0]); i++) {
+        const TLGotLayout *l = &kGotLayouts[i];
+        if (TLSlotMatches(hdr, l->add, "SecItemAdd") &&
+            TLSlotMatches(hdr, l->copy, "SecItemCopyMatching") &&
+            TLSlotMatches(hdr, l->del, "SecItemDelete") &&
+            TLSlotMatches(hdr, l->update, "SecItemUpdate")) {
+            layout = l;
+            break;
+        }
+    }
+    if (layout == NULL) {
+        TLLog(@"no known SecItem GOT layout matches this Tesla binary (supported: 4.63.5 / 4.64.1); skip");
+        return;
+    }
+    TLLog(@"matched Tesla %s SecItem GOT layout", layout->name);
+    TLHookSlot(hdr, layout->add,    "SecItemAdd",          (void *)tl_add,    (void **)&orig_add);
+    TLHookSlot(hdr, layout->copy,   "SecItemCopyMatching", (void *)tl_copy,   (void **)&orig_copy);
+    TLHookSlot(hdr, layout->del,    "SecItemDelete",       (void *)tl_delete, (void **)&orig_delete);
+    TLHookSlot(hdr, layout->update, "SecItemUpdate",       (void *)tl_update, (void **)&orig_update);
 }
 
 #pragma mark - Constructor
@@ -183,9 +226,9 @@ static void TeslaLiveCamInit(void) {
             BOOL changed = NO;
             BOOL ok = TLPatchBundleAtPath(bundle.bundlePath, &changed);
             if (!ok) {
-                TLLog(@"main.jsbundle is not patched (sandbox write denied or postinst skipped). "
-                      @"Install Tesla 4.63.5 first then reinstall this deb, or run "
-                      @"'teslalivecam-patcher --patch-all' as root.");
+                TLLog(@"main.jsbundle is not patched (unsupported Tesla version, sandbox write denied, "
+                      @"or postinst skipped). Supported: Tesla 4.63.5 / 4.64.1. Reinstall this deb "
+                      @"with Tesla installed, or run 'teslalivecam-patcher --patch-all' as root.");
             } else if (changed) {
                 TLLog(@"main.jsbundle patched at runtime (will apply on next launch)");
             }

@@ -1,19 +1,21 @@
 // TLBundlePatch.m
 //
 // 对应上游 https://github.com/981773252/tesla-root-ios-live-camera-ipa 的
-// tools/patch_ios_bundle.py，目标固定为 Tesla iOS 4.63.5 (4961)：
-//   main.jsbundle 130,755,079 B, Hermes v96
-//   原版 md5 e57981d142202c119183483525663411
-//   v5   md5 4306efc42e047554a87ccfbd95469e93
+// tools/patch_ios_bundle.py，并扩展到本机 Tesla 4.64.1：
+//
+//   Tesla 4.63.5 (4961): size 130755079, orig md5 e57981d142202c119183483525663411,
+//                        patched md5 4306efc42e047554a87ccfbd95469e93
+//   Tesla 4.64.1 (5029): size 147321515, orig md5 d464fc0af01e259dd2db337d4087f4f5,
+//                        patched md5 1fa89dcdaba9ae7a9a5314240e841cbd
 //
 // 改动：
 //   - 4 个门控函数整体替换为 LoadConstTrue r0; Ret r0 (78 00 5c 00)
 //   - 5 处横幅行 JmpFalse -> Jmp + Unreachable
 //   - 重算末尾 20 字节 SHA1
 //
-// 只有原版 md5 完全匹配才动手；改完在临时文件上核对 v5 md5 后再原子 rename。
-// 沙箱内的 App 进程通常没有写 App 包目录的权限，因此 deb 的 postinst 会用 root
-// 调 TLLPatcher --patch-all 完成实际写入；tweak 运行时也会尝试一次（某些越狱环境可行）。
+// 只有原版 size + md5 完全匹配才动手；改完在临时文件上核对 patched md5 后再原子 rename。
+// 沙箱内的 App 进程通常没有写 App 包目录的权限，实际写入由 deb postinst 以 root
+// 调用 TLLPatcher --patch-all 完成；tweak 运行时也会尝试一次（某些越狱环境可行）。
 
 #import "TLBundlePatch.h"
 #include <CommonCrypto/CommonDigest.h>
@@ -42,27 +44,15 @@ void TLLog(NSString *fmt, ...) {
     }
 }
 
-#pragma mark - Constants
+#pragma mark - Version tables
 
-static const off_t kBundleSize = 130755079LL;
-static const char *kOriginalMD5 = "e57981d142202c119183483525663411";
-static const char *kPatchedMD5  = "4306efc42e047554a87ccfbd95469e93";
-static NSString *const kBackupSuffix = @".teslalivecam.orig";
-static NSString *const kTempSuffix   = @".teslalivecam.tmp";
+#define TL_FUNC_COUNT 4
+#define TL_JMP_COUNT  5
 
 typedef struct {
     uint32_t off;
     uint32_t len;
 } TLFuncPatch;
-
-static const TLFuncPatch kFuncPatches[] = {
-    { 0x03B88A38, 101 }, // capableShowingWebcam
-    { 0x03D78936,  77 }, // shouldShowVehicleCameraRow
-    { 0x0322073D,  34 }, // isWebcamAvailable
-    { 0x041DA581, 170 }, // canShowWebcam (VehicleCamerasScreen)
-};
-
-static const uint8_t kTrueRet[4] = { 0x78, 0x00, 0x5c, 0x00 };
 
 typedef struct {
     uint32_t off;
@@ -70,15 +60,73 @@ typedef struct {
     uint8_t newb[3];
 } TLJmpPatch;
 
-static const TLJmpPatch kJmpPatches[] = {
-    { 0x03D2D581, { 0x92, 0x71, 0x40 }, { 0x8E, 0x71, 0x00 } }, // VehicleChargingBalanceRow
-    { 0x03D2DCB2, { 0x92, 0x3C, 0x18 }, { 0x8E, 0x3C, 0x00 } }, // DismissableSecureYourAccountPromptRow
-    { 0x03D2DCF4, { 0x92, 0x24, 0x16 }, { 0x8E, 0x24, 0x00 } }, // FinancingOverduePayment
-    { 0x03D2DD1E, { 0x92, 0x29, 0x15 }, { 0x8E, 0x29, 0x00 } }, // FinancingLeaseReturnBanner
-    { 0x03D2DD4D, { 0x92, 0x24, 0x11 }, { 0x8E, 0x24, 0x00 } }, // FinancingIDVerificationBanner
+typedef struct {
+    const char *name;
+    off_t size;
+    const char *origMD5;
+    const char *patchedMD5;
+    TLFuncPatch funcs[TL_FUNC_COUNT];
+    TLJmpPatch jmps[TL_JMP_COUNT];
+} TLBundleVersion;
+
+static const TLBundleVersion kVersions[] = {
+    {
+        // 上游 v5 基准：Tesla iOS 4.63.5 (4961)
+        "4.63.5",
+        130755079LL,
+        "e57981d142202c119183483525663411",
+        "4306efc42e047554a87ccfbd95469e93",
+        {
+            { 0x03B88A38, 101 }, // capableShowingWebcam (#101747)
+            { 0x03D78936,  77 }, // shouldShowVehicleCameraRow (#115031)
+            { 0x0322073D,  34 }, // isWebcamAvailable (#32311)
+            { 0x041DA581, 170 }, // canShowWebcam (VehicleCamerasScreen, #141923)
+        },
+        {
+            { 0x03D2D581, { 0x92, 0x71, 0x40 }, { 0x8E, 0x71, 0x00 } }, // VehicleChargingBalanceRow (+0x109a)
+            { 0x03D2DCB2, { 0x92, 0x3C, 0x18 }, { 0x8E, 0x3C, 0x00 } }, // DismissableSecureYourAccountPromptRow (+0x17cb)
+            { 0x03D2DCF4, { 0x92, 0x24, 0x16 }, { 0x8E, 0x24, 0x00 } }, // FinancingOverduePayment (+0x180d)
+            { 0x03D2DD1E, { 0x92, 0x29, 0x15 }, { 0x8E, 0x29, 0x00 } }, // FinancingLeaseReturnBanner (+0x1837)
+            { 0x03D2DD4D, { 0x92, 0x24, 0x11 }, { 0x8E, 0x24, 0x00 } }, // FinancingIDVerificationBanner (+0x1866)
+        },
+    },
+    {
+        // 本机 2026-12-28 实测版本：Tesla iOS 4.64.1 (5029)
+        // 函数 ID：capableShowingWebcam #109262, shouldShowVehicleCameraRow #124090,
+        //         isWebcamAvailable #39100, VehicleCamerasScreen canShowWebcam #159347,
+        //         VehicleCTARow #121794 (base 0x047A3667, 7683 B)
+        "4.64.1",
+        147321515LL,
+        "d464fc0af01e259dd2db337d4087f4f5",
+        "1fa89dcdaba9ae7a9a5314240e841cbd",
+        {
+            { 0x045BB97D, 101 }, // capableShowingWebcam
+            { 0x047EF5B9,  77 }, // shouldShowVehicleCameraRow
+            { 0x03C4442B,  34 }, // isWebcamAvailable
+            { 0x04DBAA08, 213 }, // canShowWebcam (VehicleCamerasScreen, 多了 _isAppActive 检查)
+        },
+        {
+            { 0x047A4A36, { 0x92, 0x71, 0x46 }, { 0x8E, 0x71, 0x00 } }, // VehicleChargingBalanceRow (idx 7, +0x13cf)
+            { 0x047A5185, { 0x92, 0x3C, 0x18 }, { 0x8E, 0x3C, 0x00 } }, // DismissableSecureYourAccountPromptRow (idx 30, +0x1b1e)
+            { 0x047A51C7, { 0x92, 0x24, 0x16 }, { 0x8E, 0x24, 0x00 } }, // FinancingOverduePayment (idx 31, +0x1b60)
+            { 0x047A51F1, { 0x92, 0x29, 0x15 }, { 0x8E, 0x29, 0x00 } }, // FinancingLeaseReturnBanner (idx 32, +0x1b8a)
+            { 0x047A5220, { 0x92, 0x24, 0x11 }, { 0x8E, 0x24, 0x00 } }, // FinancingIDVerificationBanner (idx 33, +0x1bb9)
+        },
+    },
 };
 
-#define TLL_ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
+static const uint8_t kTrueRet[4] = { 0x78, 0x00, 0x5c, 0x00 };
+static NSString *const kBackupSuffix = @".teslalivecam.orig";
+static NSString *const kTempSuffix   = @".teslalivecam.tmp";
+
+#define TL_ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
+
+static const TLBundleVersion *TLVersionForSize(off_t size) {
+    for (size_t i = 0; i < TL_ARRAY_LEN(kVersions); i++) {
+        if (kVersions[i].size == size) return &kVersions[i];
+    }
+    return NULL;
+}
 
 #pragma mark - File helpers
 
@@ -171,15 +219,15 @@ static BOOL TLWriteTrailingSHA1(int fd, off_t size) {
     return TLWriteFull(fd, d, sizeof(d), size - 20);
 }
 
-static BOOL TLLooksPatched(int fd) {
+static BOOL TLLooksPatched(int fd, const TLBundleVersion *ver) {
     uint8_t b[4];
-    for (size_t i = 0; i < TLL_ARRAY_LEN(kFuncPatches); i++) {
-        if (TLReadFull(fd, b, 4, kFuncPatches[i].off) != 4) return NO;
+    for (size_t i = 0; i < TL_FUNC_COUNT; i++) {
+        if (TLReadFull(fd, b, 4, ver->funcs[i].off) != 4) return NO;
         if (memcmp(b, kTrueRet, 4) != 0) return NO;
     }
-    for (size_t i = 0; i < TLL_ARRAY_LEN(kJmpPatches); i++) {
-        if (TLReadFull(fd, b, 3, kJmpPatches[i].off) != 3) return NO;
-        if (memcmp(b, kJmpPatches[i].newb, 3) != 0) return NO;
+    for (size_t i = 0; i < TL_JMP_COUNT; i++) {
+        if (TLReadFull(fd, b, 3, ver->jmps[i].off) != 3) return NO;
+        if (memcmp(b, ver->jmps[i].newb, 3) != 0) return NO;
     }
     return YES;
 }
@@ -201,38 +249,50 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
 
     struct stat st;
     if (fstat(src, &st) != 0) { TLLog(@"stat failed: %s", strerror(errno)); close(src); return NO; }
-    if (st.st_size != kBundleSize) {
-        TLLog(@"unsupported main.jsbundle size %lld (expected %lld); skip",
-              (long long)st.st_size, (long long)kBundleSize);
+
+    const TLBundleVersion *ver = TLVersionForSize(st.st_size);
+    if (ver == NULL) {
+        TLLog(@"unsupported main.jsbundle size %lld (supported: 130755079 / 147321515); skip",
+              (long long)st.st_size);
         close(src);
         return NO;
     }
-    if (TLLooksPatched(src)) {
-        TLLog(@"main.jsbundle already patched: %@", path);
+    if (TLLooksPatched(src, ver)) {
+        TLLog(@"main.jsbundle already patched (Tesla %s): %@", ver->name, path);
         close(src);
         return YES;
     }
 
-    // 沙箱内的 App 进程通常写不了 App 包目录：先探一下写权限，避免每次启动都白算 130MB MD5
-    if (access(path.fileSystemRepresentation, W_OK) != 0) {
-        TLLog(@"main.jsbundle not writable (%s); need root patcher: reinstall deb with Tesla installed, "
-              @"or run teslalivecam-patcher --patch-all as root", strerror(errno));
+    // 我们通过“同目录临时文件 + rename”替换，需要的是 App 包目录写权限，不是
+    // main.jsbundle 本身的写权限（App Store 安装的 bundle 属主是 _installd，直接看
+    // 文件 W_OK 会得到 EPERM）。直接实测建临时文件，既能判断沙箱写权限，也能提前
+    // 挡住沙箱内 App 进程每次启动白算 130MB MD5。
+    NSString *tmp = [path stringByAppendingString:kTempSuffix];
+    unlink(tmp.fileSystemRepresentation);
+    int probe = open(tmp.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (probe < 0) {
+        TLLog(@"app bundle dir not writable (create temp: %s; uid=%d euid=%d); need root patcher: "
+              @"reinstall deb with Tesla installed, or run teslalivecam-patcher --patch-all as root",
+              strerror(errno), getuid(), geteuid());
         close(src);
         return NO;
     }
+    close(probe);
+    unlink(tmp.fileSystemRepresentation);
 
     NSString *md5 = TLFileMD5(path);
-    if (![md5 isEqualToString:[NSString stringWithUTF8String:kOriginalMD5]]) {
-        TLLog(@"unsupported main.jsbundle md5=%@ (expected %s); skip", md5, kOriginalMD5);
+    if (![md5 isEqualToString:[NSString stringWithUTF8String:ver->origMD5]]) {
+        TLLog(@"unsupported main.jsbundle md5=%@ for size %lld, Tesla %s expects %s; skip",
+              md5, (long long)st.st_size, ver->name, ver->origMD5);
         close(src);
         return NO;
     }
 
-    for (size_t i = 0; i < TLL_ARRAY_LEN(kJmpPatches); i++) {
+    for (size_t i = 0; i < TL_JMP_COUNT; i++) {
         uint8_t old[3] = {0};
-        if (TLReadFull(src, old, 3, kJmpPatches[i].off) != 3 ||
-            memcmp(old, kJmpPatches[i].oldb, 3) != 0) {
-            TLLog(@"unexpected bytes at 0x%08x; abort patch", kJmpPatches[i].off);
+        if (TLReadFull(src, old, 3, ver->jmps[i].off) != 3 ||
+            memcmp(old, ver->jmps[i].oldb, 3) != 0) {
+            TLLog(@"unexpected bytes at 0x%08x (Tesla %s); abort patch", ver->jmps[i].off, ver->name);
             close(src);
             return NO;
         }
@@ -250,8 +310,6 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
         TLLog(@"backup saved: %@", backup);
     }
 
-    NSString *tmp = [path stringByAppendingString:kTempSuffix];
-    unlink(tmp.fileSystemRepresentation);
     int dst = open(tmp.fileSystemRepresentation, O_RDWR | O_CREAT | O_TRUNC, 0644);
     if (dst < 0) {
         TLLog(@"create temp failed (%@): %s", tmp, strerror(errno));
@@ -275,19 +333,19 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
     close(src);
 
     if (ok) {
-        for (size_t i = 0; i < TLL_ARRAY_LEN(kFuncPatches); i++) {
-            uint32_t len = kFuncPatches[i].len;
+        for (size_t i = 0; i < TL_FUNC_COUNT; i++) {
+            uint32_t len = ver->funcs[i].len;
             uint8_t *body = calloc(1, len);
             if (!body) { ok = NO; break; }
             memcpy(body, kTrueRet, sizeof(kTrueRet));
-            if (!TLWriteFull(dst, body, len, kFuncPatches[i].off)) ok = NO;
+            if (!TLWriteFull(dst, body, len, ver->funcs[i].off)) ok = NO;
             free(body);
             if (!ok) break;
         }
     }
     if (ok) {
-        for (size_t i = 0; i < TLL_ARRAY_LEN(kJmpPatches); i++) {
-            if (!TLWriteFull(dst, kJmpPatches[i].newb, 3, kJmpPatches[i].off)) { ok = NO; break; }
+        for (size_t i = 0; i < TL_JMP_COUNT; i++) {
+            if (!TLWriteFull(dst, ver->jmps[i].newb, 3, ver->jmps[i].off)) { ok = NO; break; }
         }
     }
     if (ok) ok = TLWriteTrailingSHA1(dst, st.st_size);
@@ -295,8 +353,8 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
     close(dst);
 
     NSString *patchedMD5 = ok ? TLFileMD5(tmp) : nil;
-    if (!ok || ![patchedMD5 isEqualToString:[NSString stringWithUTF8String:kPatchedMD5]]) {
-        TLLog(@"patch failed (md5=%@), keeping original", patchedMD5);
+    if (!ok || ![patchedMD5 isEqualToString:[NSString stringWithUTF8String:ver->patchedMD5]]) {
+        TLLog(@"patch failed for Tesla %s (md5=%@), keeping original", ver->name, patchedMD5);
         unlink(tmp.fileSystemRepresentation);
         return NO;
     }
@@ -306,7 +364,7 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
         return NO;
     }
     if (changed) *changed = YES;
-    TLLog(@"main.jsbundle patched OK (md5=%@): %@", patchedMD5, path);
+    TLLog(@"main.jsbundle patched OK (Tesla %s, md5=%@): %@", ver->name, patchedMD5, path);
     return YES;
 }
 

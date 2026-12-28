@@ -140,3 +140,80 @@ data.tar.gz (rootless):
   `Ar` 成员 `debian-binary` + `control.tar.gz` + `data.tar.gz`；roothide 布局无前缀，
   rootless 全部在 `var/jb/` 下。
 - 仍未做：真机（`.28`）安装与功能验证（设备离线）。
+
+---
+
+## 6. `.28` 真机验证（设备时间 2026-12-29 03:38 ~ 04:00，版本 1.0.2）
+
+设备：iPhone 15 Pro（iPhone16,1）/ iOS 17.0 (21A327) / Relaxin + roothide，SSH 已开。
+设备实际安装的是 **Tesla 4.64.1 (5029)**（不是 4.63.5）：
+
+- bundle: `Payload` 实际路径 `/var/containers/Bundle/Application/A57D0264-FC6D-4E62-9CB7-481796110DD4/TeslaV4Unreal.app`
+- 主程序：`TeslaV4Unreal`，thin arm64，72 MB，md5 `2931a42548bfaed23c84de1152776c1e`
+- `Info.plist`: CFBundleIdentifier `com.teslamotors.TeslaApp`，4.64.1 (5029)，MinimumOS 17.0
+- `main.jsbundle`: 147,321,515 B，md5 `d464fc0af01e259dd2db337d4087f4f5`，Hermes v96，末尾 SHA1 有效
+- `xcrun dyld_info -fixups`（拉回 Mac 后对 4.64.1 真二进制）：
+  `0x103CDE228/230/238/240` → `SecItemAdd / CopyMatching / Delete / Update`
+- 用 hermes-dec（git clone P1sec/hermes-dec，Python 3.15 运行）解析 4.64.1 bundle：
+  - `capableShowingWebcam` #109262 @ 0x045BB97D 101B
+  - `shouldShowVehicleCameraRow` #124090 @ 0x047EF5B9 77B
+  - `isWebcamAvailable` #39100 @ 0x03C4442B 34B
+  - `canShowWebcam`（VehicleCamerasScreen，#159347）@ 0x04DBAA08 213B（另一个 #39101 为通用门控，未用）
+  - `VehicleCTARow` #121794 @ 0x047A3667 7683B，5 处 JmpFalse 绝对偏移与旧字节：
+    - `0x047A4A36`: `92 71 46` → `8e 71 00`（ChargingBalance，idx 7，+0x13cf）
+    - `0x047A5185`: `92 3c 18` → `8e 3c 00`（DismissableSecure，idx 30，+0x1b1e）
+    - `0x047A51C7`: `92 24 16` → `8e 24 00`（FinancingOverdue，idx 31，+0x1b60）
+    - `0x047A51F1`: `92 29 15` → `8e 29 00`（FinancingLeaseReturn，idx 32，+0x1b8a）
+    - `0x047A5220`: `92 24 11` → `8e 24 00`（FinancingIDVerification，idx 33，+0x1bb9）
+  - 4.64.1 参考补丁后 md5：`1fa89dcdaba9ae7a9a5314240e841cbd`（1.0.2 原生/脚本/设备产物均一致）
+
+真机发现并修复的问题（均已在 1.0.2 验证）：
+
+1. **image 0 不是主程序**：探针输出
+   `h0=0x107770000 magic=0xfeedfacf filetype=6 name0=/usr/lib/systemhook-D24E229DD48E6D14.dylib`；
+   `h1=0x102d90000 filetype=2 name1=.../TeslaV4Unreal.app/TeslaV4Unreal`。
+   1.0.1 的 `_dyld_get_image_header(0)` 检查失败 → 1.0.2 改为遍历找 `MH_EXECUTE`；
+   设备日志确认 `matched Tesla 4.64.1 SecItem GOT layout` + 4 条 `keychain hook installed`。
+2. **helper 写 App 包 EPERM**：仅 `platform-application + no-sandbox` 时，root helper
+   `open(tmp, O_CREAT|O_EXCL)` 返回 `Operation not permitted`（uid=0 euid=0）；补
+   `com.apple.private.security.storage.AppBundles` + `...AppDataContainers` 后原生 helper
+   在 `dpkg -i` postinst 里直接 `patched OK`。
+3. **注入链**：Tesla 在 RootHideConfig `appconfig` 里为 true（不注入），且不在
+   `cn.zqbb.inject.plist` 可执行文件白名单（无 `TeslaV4Unreal`）。改 `TeslaApp=false` 并加
+   `TeslaV4Unreal=true` 后（respring + 重启 App）tweak 注入成功。
+4. **jbctl trustcache 路径**：`jbctl trustcache add /usr/libexec/...` 报 `passed macho path does not exist`；
+   需传 `$(jbroot)/usr/libexec/...`（postinst 已改为用 `jbroot` 输出拼真实路径）。
+5. **main.jsbundle 属主 `_installd`**：`access(main.jsbundle, W_OK)` 会 EPERM；改成实际在包目录
+   建临时文件探写权限（也是最终会做的事）。
+
+真机实测流程（`sudo dpkg -i` 输出）：
+
+```
+Setting up com.pandan.teslalivecam (1.0.2) ...
+teslalivecam-patcher[...] found Tesla app: /var/containers/Bundle/Application/A57D.../TeslaV4Unreal.app
+teslalivecam-patcher[...] main.jsbundle patched OK (Tesla 4.64.1, md5=1fa89dcdaba9ae7a9a5314240e841cbd)
+found Tesla app: /var/containers/.../TeslaV4Unreal.app
+main.jsbundle already patched: /var/containers/.../TeslaV4Unreal.app/main.jsbundle
+found Tesla app: /rootfs/var/containers/.../TeslaV4Unreal.app
+main.jsbundle already patched: /rootfs/var/containers/.../TeslaV4Unreal.app/main.jsbundle
+```
+
+- 卸载：`dpkg -r com.pandan.teslalivecam` → `main.jsbundle` md5 回到
+  `d464fc0af01e259dd2db337d4087f4f5`，dylib/plist/patcher/script 被删。
+- 重装：再次补丁到 `1fa89dcdaba9ae7a9a5314240e841cbd`，备份存在。
+- 启动 Tesla（`uiopen -b com.teslamotors.TeslaApp`），App 容器
+  `/var/mobile/Containers/Data/Application/FB80E960-420D-43C2-9DF8-0F9785544102/tmp/teslalivecam.log`：
+
+```
+loaded (bundle=com.teslamotors.TeslaApp)
+matched Tesla 4.64.1 SecItem GOT layout
+keychain hook installed: SecItemAdd (slot offset 0x3cde228)
+keychain hook installed: SecItemCopyMatching (slot offset 0x3cde230)
+keychain hook installed: SecItemDelete (slot offset 0x3cde238)
+keychain hook installed: SecItemUpdate (slot offset 0x3cde240)
+main.jsbundle already patched (Tesla 4.64.1): .../main.jsbundle
+```
+
+- `launchctl list` 中 `UIKitApplication:com.teslamotors.TeslaApp[...]` 存活，status 0；
+  `/private/var/mobile/Library/Logs/CrashReporter/` 无新 Tesla crash。
+- 未验证：UI 肉眼看首页「实时摄像头」行（需用户目视；插件侧日志/补丁/钩子全部就绪）。

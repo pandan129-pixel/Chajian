@@ -18,9 +18,23 @@ for t in "$JB/usr/libexec/teslalivecam-patcher" /usr/libexec/teslalivecam-patche
     fi
 done
 if [ -n "$TOOL" ]; then
+    # roothide 的 jbctl 只认真实 jbroot 路径（vroot 的 /usr/... 或 /var/jb/... 会报
+    # "passed macho path does not exist"），用 jbroot 输出拼一次
+    TOOL_REAL="$TOOL"
+    JBROOT_BIN=""
+    for b in /usr/bin/jbroot "$JB/usr/bin/jbroot" /rootfs/usr/bin/jbroot; do
+        if [ -x "$b" ]; then JBROOT_BIN="$b"; break; fi
+    done
+    if [ -n "$JBROOT_BIN" ]; then
+        JBROOT_REAL=$("$JBROOT_BIN" 2>/dev/null)
+        REL_TOOL=${TOOL#/var/jb}
+        if [ -n "$JBROOT_REAL" ]; then
+            TOOL_REAL="${JBROOT_REAL%/}$REL_TOOL"
+        fi
+    fi
     for jbctl in "$JB/basebin/jbctl" /var/jb/basebin/jbctl /basebin/jbctl /rootfs/var/jb/basebin/jbctl; do
         if [ -x "$jbctl" ]; then
-            "$jbctl" trustcache add "$TOOL" >/dev/null 2>&1
+            "$jbctl" trustcache add "$TOOL_REAL" >/dev/null 2>&1
             break
         fi
     done
