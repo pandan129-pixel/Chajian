@@ -97,7 +97,7 @@ done
 
 # ---- tesla-livecam ---------------------------------------------------
 mkdir -p "$DST/tesla-livecam/docs"
-cp "$WS/plugins/tesla-livecam/README.md" "$DST/tesla-livecam/"
+cp "$WS/plugins/tesla-livecam/README.md" "$WS/plugins/tesla-livecam/HANDOFF.md" "$DST/tesla-livecam/"
 for p in src packaging scripts docs; do
     [ -d "$WS/plugins/tesla-livecam/$p" ] && \
         copy_dir "plugins/tesla-livecam/$p" "tesla-livecam/$p"

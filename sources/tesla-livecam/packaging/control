@@ -1,6 +1,6 @@
 Package: com.pandan.teslalivecam
 Name: Tesla 实时摄像头 (LiveCam)
-Version: 1.0.0
+Version: 1.0.1
 Architecture: @ARCH@
 Description: 解锁国区 Tesla iOS 4.63.5 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在 4.63.5 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
 Maintainer: pandan

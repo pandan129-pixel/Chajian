@@ -315,20 +315,30 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
 static NSArray<NSString *> *TLFindTeslaApps(void) {
     NSMutableArray<NSString *> *result = [NSMutableArray array];
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *base = @"/var/containers/Bundle/Application";
-    for (NSString *uuid in [fm contentsOfDirectoryAtPath:base error:nil]) {
-        NSString *uuidDir = [base stringByAppendingPathComponent:uuid];
-        BOOL isDir = NO;
-        if (![fm fileExistsAtPath:uuidDir isDirectory:&isDir] || !isDir) continue;
-        for (NSString *item in [fm contentsOfDirectoryAtPath:uuidDir error:nil]) {
-            if (![item hasSuffix:@".app"]) continue;
-            NSString *app = [uuidDir stringByAppendingPathComponent:item];
-            NSString *infoPath = [app stringByAppendingPathComponent:@"Info.plist"];
-            NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:infoPath];
-            if (info == nil) continue;
-            if (![info[@"CFBundleIdentifier"] isEqualToString:@"com.teslamotors.TeslaApp"]) continue;
-            if (![fm fileExistsAtPath:[app stringByAppendingPathComponent:@"main.jsbundle"]]) continue;
-            [result addObject:app];
+    // 宿主路径 + roothide/vroot 下指向真根的 /rootfs 路径
+    NSArray<NSString *> *bases = @[
+        @"/var/containers/Bundle/Application",
+        @"/rootfs/var/containers/Bundle/Application",
+    ];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (NSString *base in bases) {
+        for (NSString *uuid in [fm contentsOfDirectoryAtPath:base error:nil]) {
+            NSString *uuidDir = [base stringByAppendingPathComponent:uuid];
+            BOOL isDir = NO;
+            if (![fm fileExistsAtPath:uuidDir isDirectory:&isDir] || !isDir) continue;
+            for (NSString *item in [fm contentsOfDirectoryAtPath:uuidDir error:nil]) {
+                if (![item hasSuffix:@".app"]) continue;
+                NSString *app = [uuidDir stringByAppendingPathComponent:item];
+                NSString *real = [app stringByResolvingSymlinksInPath];
+                if ([seen containsObject:real]) continue;
+                NSString *infoPath = [app stringByAppendingPathComponent:@"Info.plist"];
+                NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:infoPath];
+                if (info == nil) continue;
+                if (![info[@"CFBundleIdentifier"] isEqualToString:@"com.teslamotors.TeslaApp"]) continue;
+                if (![fm fileExistsAtPath:[app stringByAppendingPathComponent:@"main.jsbundle"]]) continue;
+                [seen addObject:real];
+                [result addObject:app];
+            }
         }
     }
     return result;

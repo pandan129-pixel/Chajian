@@ -1,4 +1,4 @@
-# Tesla 实时摄像头 LiveCam（com.pandan.teslalivecam 1.0.0）
+# Tesla 实时摄像头 LiveCam（com.pandan.teslalivecam 1.0.1）
 
 把上游 [981773252/tesla-root-ios-live-camera-ipa](https://github.com/981773252/tesla-root-ios-live-camera-ipa)
 的「v5 补丁 IPA + 轻松签注入 TeslaKeychainFix.dylib」两步手工方案，做成一个越狱 deb：
@@ -14,10 +14,16 @@
 
 | 文件 | 适用布局 |
 |---|---|
-| `dist/com.pandan.teslalivecam_1.0.0_iphoneos-arm64e.deb` | roothide / Relaxin：`/usr/lib/TweakInject/` + `/usr/libexec/`（`.28` 用这个） |
-| `dist/com.pandan.teslalivecam_1.0.0_iphoneos-arm64.deb` | rootless：`/var/jb/usr/lib/TweakInject/` + `/var/jb/usr/libexec/` |
+| `dist/com.pandan.teslalivecam_1.0.1_iphoneos-arm64e.deb` | roothide / Relaxin：`/usr/lib/TweakInject/` + `/usr/libexec/`（`.28` 用这个） |
+| `dist/com.pandan.teslalivecam_1.0.1_iphoneos-arm64.deb` | rootless：`/var/jb/usr/lib/TweakInject/` + `/var/jb/usr/libexec/` |
 
 dylib 与 root 工具都是 **arm64 + arm64e 胖二进制**（Tesla 主程序本身是 thin arm64，iOS 17.0+）。
+
+> **1.0.1（按历史插件踩坑复验后的加固）**
+> - root 工具：保持 `platform-application` + `com.apple.private.security.no-sandbox` 双 entitlement（用真 `codesign` 签，非会丢 entitlement 的 ldid shim），放在 jbroot 内路径；
+> - `postinst` 设置 `DISABLE_TWEAKS=1`，避免维护期被 ElleKit/roothide 注入；
+> - bash 兜底脚本启动时主动把 `/var/jb/usr/bin`、`/usr/bin` 等加进 `PATH`（postinst 环境不一定带 coreutils 路径）；
+> - 补丁扫描同时尝试宿主路径 `/var/containers/Bundle/Application` 与 RootHide/vroot 下指向真根的 `/rootfs/var/containers/Bundle/Application`，避免「jbroot 进程写宿主路径被重定向」的坑；postrm 同样双路径还原。
 
 ## 前提（缺一不可）
 
@@ -28,7 +34,7 @@ dylib 与 root 工具都是 **arm64 + arm64e 胖二进制**（Tesla 主程序本
 2. **安装 deb 时 Tesla 已经装好**（postinst 才能扫描到并打补丁）。
    先装 deb 后装 Tesla 的话，装完 Tesla 再 `dpkg -i` 一次即可。
 3. iPhone 系统 **iOS 17.0+**（Tesla 4.63.5 的 `MinimumOSVersion = 17.0`，`.20` 的 iOS 16.3.1 装不了）。
-4. 越狱TweakInject 正常（mobilesubstrate / ElleKit）。
+4. 越狱 TweakInject 正常（mobilesubstrate / ElleKit）。
    postinst 需要 `bash` + `coreutils`（`md5sum`、`sha1sum`、`dd`、`head`、`wc`、`tr`、`cp`、`mv`）；
    `.28` 上 coreutils 9.3 / bash 5.2 / gawk 已装。原生 root 工具能 exec 时会先用原生工具，否则自动走这个脚本兜底。
 5. **车机侧已就绪**（与上游 README 第四章一致，否则「有入口没画面」）：
@@ -41,12 +47,12 @@ dylib 与 root 工具都是 **arm64 + arm64e 胖二进制**（Tesla 主程序本
 cd plugins/tesla-livecam
 
 # .28（iPhone 15 Pro / iOS 17.0 / Relaxin + roothide，/usr/lib/TweakInject）
-scp dist/com.pandan.teslalivecam_1.0.0_iphoneos-arm64e.deb mobile@DEVICE_IP:/var/mobile/
-ssh mobile@DEVICE_IP 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.0_iphoneos-arm64e.deb'
+scp dist/com.pandan.teslalivecam_1.0.1_iphoneos-arm64e.deb mobile@DEVICE_IP:/var/mobile/
+ssh mobile@DEVICE_IP 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.1_iphoneos-arm64e.deb'
 
 # 传统 rootless（/var/jb）
-scp dist/com.pandan.teslalivecam_1.0.0_iphoneos-arm64.deb mobile@<ip>:/var/mobile/
-ssh mobile@<ip> 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.0_iphoneos-arm64.deb'
+scp dist/com.pandan.teslalivecam_1.0.1_iphoneos-arm64.deb mobile@<ip>:/var/mobile/
+ssh mobile@<ip> 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.1_iphoneos-arm64.deb'
 ```
 
 装完直接冷启动 Tesla App（不需要重签，也不需要先卸旧 App）。
@@ -83,6 +89,7 @@ ssh mobile@<ip> 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.0_iphoneos
 ### 3. 安装/卸载行为
 
 - `postinst`：调用原生工具 + bash 兜底脚本，扫描 `/var/containers/Bundle/Application/*/Tesla*.app`
+  及 `/rootfs/var/containers/Bundle/Application/*/Tesla*.app`（两边命中同一文件第二次会跳过）
 - `postrm`：把 `main.jsbundle.teslalivecam.orig` 还原回 `main.jsbundle` 并删备份/临时文件
 
 ## 验证

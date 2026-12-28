@@ -95,3 +95,48 @@ data.tar.gz (roothide):
 data.tar.gz (rootless):
   以上路径全部在 var/jb/ 下
 ```
+
+---
+
+## 5. 复验（2026-12-28 11:30，1.0.1）
+
+对照工作区历史插件踩坑记录重查：
+
+- `jbb/docs/S19-...open-bugs.md` §5.4（root 工具必须在 jbroot 内 + entitlements 签名 +
+  trustcache）、§5.5（jbroot 进程写宿主路径可能不落盘）、§5.6（日志读不到，用文件/stdout）
+- `jbb/docs/ref/apelin-tweak-rules-handoff-2026-10-25.md` R1–R17（签名顺序、双架构、
+  filter 命名、三个世界的路径拼写、权限按进程、特权进程 DISABLE_TWEAKS、打包即校验）
+- `xianyu-duo/HANDOFF.md`（真机 hook 崩溃教训）、`amap-splash/README.md`（架构错误教训）、
+  `repo/README.md` §7（版本/架构/依赖规则）
+
+本轮发现并修复（1.0.1）：
+
+1. **postinst 的 PATH**：shell 兜底脚本原来直接 `command -v md5sum`，dpkg postinst 环境
+   PATH 未必含 `/var/jb/usr/bin`，coreutils 可能找不到 → 脚本开头主动追加
+   `/var/jb/usr/bin`、`/var/jb/bin`、`/usr/bin`、`/bin`、`/rootfs/var/jb/usr/bin`。
+2. **维护进程被注入**：postinst 增加 `export DISABLE_TWEAKS=1`。
+3. **RootHide/vroot 宿主路径**：补丁/还原同时尝试 `/var/containers/Bundle/Application` 与
+   `/rootfs/var/containers/Bundle/Application`；原生 helper 用 `stringByResolvingSymlinksInPath`
+   去重；脚本第二次命中会按 patched md5 跳过。
+4. 版本号升到 `1.0.1` 重新打包（旧 `1.0.0` 保留在 `dist/`，源里由 `repo.py` 自动选最新并 prune）。
+
+本轮复验结果：
+
+- 常量复核（对上游 `tools/patch_ios_bundle.py`、`docs/technical.md`、真 v5 `main.jsbundle`）：
+  4 个函数偏移/大小、5 处 old/new 字节、size `130755079`、原版/v5 md5、末尾 SHA1 全部一致。
+- `xcrun dyld_info -fixups` 对真实 `TeslaV4Unreal`（arm64 thin，minos 17.0）：
+  `__got 0x103B7A808/810/818/820` → `SecItemAdd/CopyMatching/Delete/Update` 一致。
+- `machocheck --expect-arch arm64,arm64e --strict-arch`：dylib 与 helper 均 PASS；
+  `--require-entitlement platform-application --require-entitlement com.apple.private.security.no-sandbox`：
+  helper 两个切片都 PASS（真实 XML+DER 回读）；`--check-filter`：`TeslaLiveCam.plist` PASS；
+  `strings` 搜索无 `/Users/`、`/private/var/folders` 等构建路径泄漏。
+- `clang --analyze`（iOS arm64）：三个源文件无告警；`sh -n`/`bash -n`/`py_compile` 全过。
+- 合成 130,755,079 B 文件（改用 1.0.1 源码与脚本重跑）：
+  - 原生工具与 bash 脚本输出均与 Python 参考逐字节一致；
+  - 原生备份 md5 等于原版；二次运行均输出 `already patched`；
+  - md5 不匹配文件：原生输出 `unsupported ... skip`，文件 md5 不变；
+  - 模拟 postrm `cat backup > main.jsbundle` + 删备份：md5 回到原始值。
+- 1.0.1 deb 结构/权限复核：control/postinst/postrm/dylib/patcher/patch.sh 为 755，plist 为 644；
+  `Ar` 成员 `debian-binary` + `control.tar.gz` + `data.tar.gz`；roothide 布局无前缀，
+  rootless 全部在 `var/jb/` 下。
+- 仍未做：真机（`.28`）安装与功能验证（设备离线）。

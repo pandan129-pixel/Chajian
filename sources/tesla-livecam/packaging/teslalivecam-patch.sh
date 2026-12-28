@@ -9,6 +9,15 @@ PATCHED_MD5=4306efc42e047554a87ccfbd95469e93
 BACKUP_SUFFIX=.teslalivecam.orig
 TMP_SUFFIX=.teslalivecam.tmp
 
+# dpkg postinst 的 PATH 不一定包含 rootless / roothide 的 coreutils 目录
+for d in /var/jb/usr/bin /var/jb/bin /usr/bin /bin /rootfs/var/jb/usr/bin; do
+    case ":$PATH:" in
+        *":$d:"*) ;;
+        *) [ -d "$d" ] && PATH="$PATH:$d" ;;
+    esac
+done
+export PATH
+
 for tool in md5sum sha1sum dd head wc tr cp mv; do
     command -v "$tool" >/dev/null 2>&1 || { echo "missing tool: $tool"; exit 0; }
 done
@@ -96,7 +105,10 @@ patch_bundle() {
 }
 
 found=0
-for info in /var/containers/Bundle/Application/*/Tesla*.app/Info.plist; do
+# 同时尝试宿主路径与 roothide/vroot 下的 /rootfs 真实路径；两边命中同一文件时
+# 第二次会因 md5 已是补丁版而直接跳过。
+for info in /var/containers/Bundle/Application/*/Tesla*.app/Info.plist \
+            /rootfs/var/containers/Bundle/Application/*/Tesla*.app/Info.plist; do
     [ -f "$info" ] || continue
     app="${info%/Info.plist}"
     [ -f "$app/main.jsbundle" ] || continue

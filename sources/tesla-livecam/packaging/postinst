@@ -3,6 +3,10 @@
 # 路径兼容 roothide（/usr 或 /var/jb）与 rootless（/var/jb）。
 set +e
 
+# 特权维护进程不接收 tweak 注入（roothide systemhook 认这个变量）
+DISABLE_TWEAKS=1
+export DISABLE_TWEAKS
+
 JB=/var/jb
 
 # 1) 原生 root 工具（需要可 exec；roothide 先加 trustcache）
@@ -14,7 +18,7 @@ for t in "$JB/usr/libexec/teslalivecam-patcher" /usr/libexec/teslalivecam-patche
     fi
 done
 if [ -n "$TOOL" ]; then
-    for jbctl in "$JB/basebin/jbctl" /var/jb/basebin/jbctl /basebin/jbctl; do
+    for jbctl in "$JB/basebin/jbctl" /var/jb/basebin/jbctl /basebin/jbctl /rootfs/var/jb/basebin/jbctl; do
         if [ -x "$jbctl" ]; then
             "$jbctl" trustcache add "$TOOL" >/dev/null 2>&1
             break
