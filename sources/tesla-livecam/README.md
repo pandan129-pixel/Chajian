@@ -55,7 +55,8 @@ scp dist/com.pandan.teslalivecam_1.0.1_iphoneos-arm64.deb mobile@<ip>:/var/mobil
 ssh mobile@<ip> 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.1_iphoneos-arm64.deb'
 ```
 
-装完直接冷启动 Tesla App（不需要重签，也不需要先卸旧 App）。
+装完建议 **respring 一次**（`sbreload`，或 Sileo 提示的 respring），并强杀已有的 Tesla 进程后冷启动
+（TweakInject 对运行中的进程不会补注入；不需要重签，也不需要先卸旧 App）。
 
 ## 做了什么
 

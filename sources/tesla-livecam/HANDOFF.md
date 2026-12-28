@@ -217,7 +217,8 @@ sh scripts/update.sh                                  # pull -> 汇总 dist -> r
    ssh mobile@DEVICE_IP 'sudo dpkg -i /var/mobile/com.pandan.teslalivecam_1.0.1_iphoneos-arm64e.deb'
    ```
    看 dpkg 输出是否出现 `main.jsbundle patched OK ...` 或 `already patched`；
-   若原生工具 exec 失败，应看到 bash 兜底脚本的输出。
+   若原生工具 exec 失败，应看到 bash 兜底脚本的输出。装完 respring / 强杀 Tesla 再启动
+   （运行中的进程不会补注入新 tweak）。
 2. 核对磁盘 bundle：
    ```sh
    md5sum /var/containers/Bundle/Application/*/Tesla*.app/main.jsbundle   # 期望 4306efc42e047554a87ccfbd95469e93
