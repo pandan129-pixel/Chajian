@@ -6,7 +6,7 @@ Codename: ios
 Architectures: iphoneos-arm64 iphoneos-arm64e
 Components: main
 Description: Pandan 自用 iOS 插件源（roothide / rootless）
-Date: Mon, 28 Dec 2026 19:15:23 +0000
+Date: Mon, 28 Dec 2026 19:15:41 +0000
 Icon: file://CydiaIcon.png
 MD5Sum:
  aa6406bc5d735ccc49f16a7c8f34307d 14375 Packages
