@@ -220,32 +220,52 @@ main.jsbundle already patched (Tesla 4.64.1): .../main.jsbundle
 
 ---
 
-## 7. 1.0.4 入口门控改动（本地验证，设备离线）
+## 7. 入口门控调整与 1.0.4 失败原因（本地验证，设备离线）
 
-用户反馈「没开哨兵模式首页也一直出现实时摄像头入口」，要求改回：只在哨兵/宠物模式开启时显示入口。
+用户反馈：1.0.2 没开哨兵模式首页也常驻「实时摄像头」入口。
 
-改动（仅 4.64.1；4.63.5 保持旧 4 函数版本）：
+### 7.1 1.0.4 尝试（失败）
 
-- 补丁函数从 4 个减为 3 个：`capableShowingWebcam`（0x045BB97D, 101B）、`isWebcamAvailable`（0x03C4442B, 34B）、
-  `canShowWebcam`（0x04DBAA08, 213B）；**`shouldShowVehicleCameraRow`（0x047EF5B9, 77B）不再替换**，保留原厂
-  `canUseCamera && phoneKeyAuthorized && (sentryModeEnabled || dogModeEnabled)` + interior/selfie 判断。
-- 5 处横幅 Jmp 不变；4.64.1 新 patched md5：`7a6ddc783db892ed57c31a253f487d12`。
-- `TLBundleVersion.funcCount`：4.63.5=4，4.64.1=3；`teslalivecam-patch.sh` 同步为 3 函数 + 新 md5。
+- 4.64.1 改为只替换 3 函数，`shouldShowVehicleCameraRow` 保留原厂，期望 `canUseCamera`（经 `isWebcamAvailable=true` 补丁）
+  + `phoneKeyAuthorized` + Sentry/Dog 生效。
+- 实际用户更新后「没出现实时摄像头」。反汇编 `VehicleCameraStaticProps`（#124093, 0x047EF620, 667B）发现：
+  4.64.1 的 CN 分支 `r5 = !getIsCNUser(state)` 为 false 时 `JmpFalse` 直接跳到 0x1e4，
+  再到 `JmpFalse` 0x225，**完全不调用 `isWebcamAvailable`**；`canUseCamera` 被写成 false。
+  因此原厂 `shouldShowVehicleCameraRow` 在 CN 用户下永远返回 false，入口不可能出现。
 
-本地验证（对下载自 `.28` 的 4.64.1 原版 `main.jsbundle`，md5 `d464fc0a...`）：
+### 7.2 1.0.5 最终改法（仅 4.64.1；4.63.5 保持上游 v5 4 函数版）
 
-- 原生 `teslalivecam-patcher --patch` 输出 `main.jsbundle patched OK (Tesla 4.64.1, md5=7a6ddc78...)`
-- bash 兜底脚本同样输出 `patched OK (size 147321515, md5=7a6ddc78...)`
-- Python 断言：输出 md5 == `7a6ddc78...`、末尾 SHA1 有效、`shouldShowVehicleCameraRow` 77B 与原始逐字节相同、
-  其余 3 函数为 `78 00 5c 00` + 全 0、5 处 JmpFalse 新字节正确。
-- 1.0.4 升级路径本地验证（1.0.2 已装设备场景）：
-  初始 `main.jsbundle` = 1.0.2 全解锁版（md5 `1fa89dcdaba9ae7a9a5314240e841cbd`）+ `.orig` 原版备份
-  （md5 `d464fc0af01e259dd2db337d4087f4f5`）。原生 helper 与 bash 脚本都输出
-  `legacy patched bundle detected ... re-patching from original backup` → `patched OK (md5=7a6ddc78...)`；
-  结果 `shouldShowVehicleCameraRow` 恢复原厂字节，`.orig` 仍保持原版 md5；再次运行输出 `already patched`。
-  若 `.orig` 缺失/损坏则跳过不改（不会把 1.0.2 误判为已是最新）。
-- 1.0.4 deb：arm64e SHA256 `2437678119c956fcc12f7c21a0eb2b48f0a3a6d9fdd6e455f3c051cc0e0fbc62`；
-  arm64 `3c4524210239ca868c6374d210cf76fb2face3492a5a92949468e6b0443eee20`。
+- 仍替换 3 函数：`capableShowingWebcam`（0x045BB97D, 101B）、`isWebcamAvailable`（0x03C4442B, 34B）、
+  `canShowWebcam`（0x04DBAA08, 213B）。
+- `shouldShowVehicleCameraRow`（#124090 @0x047EF5B9, 77B）保留主体，打 3 处 3 字节补丁：
+  - `0x047EF5C2` (+0x09): `92 10 00` → `8e 10 00`（JmpFalse → Jmp +0x10 到 0x19，跳过 interior/selfie 检查）
+  - `0x047EF5D8` (+0x1f): `92 09 00` → `90 03 00`（JmpFalse → JmpTrue +3 空跳，canUseCamera 门控失效）
+  - `0x047EF5E1` (+0x28): `92 23 00` → `90 03 00`（JmpFalse → JmpTrue +3 空跳，phoneKeyAuthorized 门控失效）
+- 补丁后 hermes-dec 反汇编确认：`Jmp` 到 0x19 → 读取 canUseCamera/phoneKey 后无条件空跳通过 → 只剩
+  0x2b sentryModeEnabled / 0x36 supportsSentryCamWithDogMode / 0x3f dogModeEnabled 判断，
+  等价于 `return sentryModeEnabled || (supportsSentryCamWithDogMode && dogModeEnabled)`。
+- 5 处横幅 Jmp 不变；`jmpCount=8`；4.64.1 patched md5：**`de85f2c4c2e15f2379e985dfb90dc629`**。
 
-**未上机**：做完时 `.28` SSH 不可达（Connection refused）。设备上仍是 1.0.2（bundle md5 `1fa89dcd...`）；
-上线后需安装 1.0.4 重打 bundle（`7a6ddc78...`），再确认：没开哨兵首页无入口；开哨兵且手机钥匙已授权后入口出现、可看实时摄像头。
+### 7.3 本地验证（真实 4.64.1 bundle）
+
+四种输入状态，原生 helper 与 bash 脚本都测（全部输出 md5 `de85f2c4c2e15f2379e985dfb90dc629`）：
+
+| 输入 | 行为 |
+|---|---|
+| 原版 `d464fc0a...` | 正常打补丁 + 生成 `.orig` 备份 |
+| 1.0.2 全解锁 `1fa89dcd...` + `.orig` 原版 | 识别 legacy，用 `.orig` 重打；`.orig` 仍为原版 md5 |
+| 1.0.4 入口门控 `7a6ddc78...` | 识别 prevGated，在当前 bundle 上叠加 3 处小补丁（in-place），不覆盖 `.orig` |
+| 已是 1.0.5 `de85f2c4...` | `already patched`，不改文件 |
+
+另有 `TLLooksPatched` 校验 3 个函数头 + 8 处 jmp 新字节；若 1.0.2 的 legacy 包没有 `.orig` 备份或备份 md5 不对则跳过不改。
+
+1.0.5 deb（`build.sh` + `pack-deb.py`）：
+- `dist/com.pandan.teslalivecam_1.0.5_iphoneos-arm64e.deb` SHA256 `31e0708d9c81709549013c0c14a49fa02418faa27860a5010d380d2ea66a0d8c`
+- `dist/com.pandan.teslalivecam_1.0.5_iphoneos-arm64.deb` SHA256 `55bcbc78914ba4b7dcb211e9942b3e38e9a86e82b15a8515246c13210e28c280`
+- helper 四 entitlements（platform-application / no-sandbox / storage.AppBundles / storage.AppDataContainers）`machocheck` PASS；dylib fat arm64+arm64e PASS。
+
+### 7.4 待真机确认
+
+做完时 `.28` SSH 不可达（离线），设备上可能仍是 1.0.4 或 1.0.2，尚未安装 1.0.5。
+上线后安装 1.0.5 应输出 `main.jsbundle patched OK (Tesla 4.64.1, md5=de85f2c4...)`（无论之前是 1.0.2 还是 1.0.4）；
+然后确认：不开哨兵/宠物模式首页无「实时摄像头」入口；车机开哨兵模式后入口出现，点进去可看实时摄像头。

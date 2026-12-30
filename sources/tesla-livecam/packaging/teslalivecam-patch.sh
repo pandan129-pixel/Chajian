@@ -37,25 +37,30 @@ patch_bundle() {
     local sz
     sz=$(wc -c < "$f" | tr -d ' \t')
 
-    local orig patched legacy spec off len i
+    local orig patched legacy prev spec off len i
     local -a funcs jmp_off jmp_new
     case "$sz" in
         130755079)
             orig=e57981d142202c119183483525663411
             patched=4306efc42e047554a87ccfbd95469e93
             legacy=""
+            prev=""
             funcs=("0x03B88A38 101" "0x03D78936 77" "0x0322073D 34" "0x041DA581 170")
             jmp_off=("0x03D2D581" "0x03D2DCB2" "0x03D2DCF4" "0x03D2DD1E" "0x03D2DD4D")
             jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
             ;;
         147321515)
-            # 1.0.3 哨兵门控：不替换 shouldShowVehicleCameraRow(0x047EF5B9)，只替换其余 3 个
+            # 1.0.5 哨兵门控：3 函数替换 + 5 横幅跳转 + shouldShowVehicleCameraRow 内 3 处小补丁
+            # （绕过 interior/selfie、canUseCamera、phoneKeyAuthorized，只保留 sentry || dogMode）
             orig=d464fc0af01e259dd2db337d4087f4f5
-            patched=7a6ddc783db892ed57c31a253f487d12
-            legacy=1fa89dcdaba9ae7a9a5314240e841cbd   # 1.0.2 全解锁包
+            patched=de85f2c4c2e15f2379e985dfb90dc629
+            legacy=1fa89dcdaba9ae7a9a5314240e841cbd   # 1.0.2 全解锁包，需从 .orig 备份重打
+            prev=7a6ddc783db892ed57c31a253f487d12     # 1.0.4 入口门控包，可直接叠加 3 处小补丁
             funcs=("0x045BB97D 101" "0x03C4442B 34" "0x04DBAA08 213")
-            jmp_off=("0x047A4A36" "0x047A5185" "0x047A51C7" "0x047A51F1" "0x047A5220")
-            jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
+            jmp_off=("0x047A4A36" "0x047A5185" "0x047A51C7" "0x047A51F1" "0x047A5220" \
+                     "0x047EF5C2" "0x047EF5D8" "0x047EF5E1")
+            jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400" \
+                     "8e1000" "900300" "900300")
             ;;
         *)
             echo "unsupported main.jsbundle size $sz: $f"
@@ -63,7 +68,7 @@ patch_bundle() {
             ;;
     esac
 
-    local md5 srcf="$f"
+    local md5 srcf="$f" inplace=0
     md5=$(md5sum "$f")
     md5=${md5%% *}
     if [ "$md5" = "$patched" ]; then
@@ -82,14 +87,21 @@ patch_bundle() {
         fi
         echo "legacy 1.0.2 patched bundle detected, re-patching from original backup: $f"
         srcf="$bak"
+    elif [ -n "$prev" ] && [ "$md5" = "$prev" ]; then
+        echo "previous gated bundle detected, applying incremental patches in place: $f"
+        inplace=1
     elif [ "$md5" != "$orig" ]; then
         echo "main.jsbundle md5 mismatch (size $sz): $md5 -> skip $f"
         return 0
     fi
 
     if [ ! -f "$bak" ]; then
-        cp -p "$f" "$bak" 2>/dev/null || cp "$f" "$bak" || { echo "backup failed: $bak"; return 1; }
-        echo "backup saved: $bak"
+        if [ "$inplace" = 1 ]; then
+            echo "warning: original backup missing ($bak) during in-place upgrade"
+        else
+            cp -p "$f" "$bak" 2>/dev/null || cp "$f" "$bak" || { echo "backup failed: $bak"; return 1; }
+            echo "backup saved: $bak"
+        fi
     fi
 
     local tmp="$f$TMP_SUFFIX"

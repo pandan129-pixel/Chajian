@@ -47,7 +47,7 @@ void TLLog(NSString *fmt, ...) {
 #pragma mark - Version tables
 
 #define TL_FUNC_COUNT 4
-#define TL_JMP_COUNT  5
+#define TL_JMP_COUNT  8
 
 typedef struct {
     uint32_t off;
@@ -66,8 +66,10 @@ typedef struct {
     const char *origMD5;
     const char *patchedMD5;
     const char *legacyPatchedMD5; // 旧版全解锁包 md5（升级时需从 .orig 备份重打），可为 NULL
+    const char *prevGatedMD5;     // 上一版入口门控包 md5（可直接在当前 bundle 上叠加新补丁），可为 NULL
     uint32_t guardedFuncOff;      // 新版要求保持原厂字节（!= LoadConstTrue）的函数偏移，0 表示无
     uint8_t funcCount;
+    uint8_t jmpCount;
     TLFuncPatch funcs[TL_FUNC_COUNT];
     TLJmpPatch jmps[TL_JMP_COUNT];
 } TLBundleVersion;
@@ -80,8 +82,10 @@ static const TLBundleVersion kVersions[] = {
         "e57981d142202c119183483525663411",
         "4306efc42e047554a87ccfbd95469e93",
         NULL,
+        NULL,
         0,
         4,
+        5,
         {
             { 0x03B88A38, 101 }, // capableShowingWebcam (#101747)
             { 0x03D78936,  77 }, // shouldShowVehicleCameraRow (#115031)
@@ -102,18 +106,26 @@ static const TLBundleVersion kVersions[] = {
         //         isWebcamAvailable #39100, VehicleCamerasScreen canShowWebcam #159347,
         //         VehicleCTARow #121794 (base 0x047A3667, 7683 B)
         //
-        // 1.0.3 哨兵门控：不再替换 shouldShowVehicleCameraRow，保留原厂
-        //   canUseCamera && phoneKeyAuthorized && (sentryModeEnabled || dogModeEnabled)
-        // 以及 supportsWebcamInteriorOnly/supportsSelfieCamera 判断；只在哨兵/宠物模式开启时显示入口。
-        // 其余 3 个门控保留：capableShowingWebcam / isWebcamAvailable 解锁 CN；
-        // canShowWebcam 仅作用于已进入的预览页，不影响首页入口是否显示。
+        // 1.0.5 哨兵门控（修 1.0.4 入口不出现）：
+        //   4.64.1 的 VehicleCameraStaticProps(#124093) 在 CN 分支里根本不调用 isWebcamAvailable，
+        //   canUseCamera 恒 false，导致保原厂 shouldShowVehicleCameraRow 时入口永远不出现。
+        //   因此保留 shouldShowVehicleCameraRow 主体，但绕过它的 3 个前置门控，只保留最后的
+        //   (sentryModeEnabled || (supportsSentryCamWithDogMode && dogModeEnabled)) 判断：
+        //     +0x09 JmpFalse supportsWebcamInteriorOnly/supportsSelfieCamera 检查 → Jmp 跳过
+        //     +0x1f JmpFalse canUseCamera → JmpTrue +3（空跳，继续执行）
+        //     +0x28 JmpFalse phoneKeyAuthorized → JmpTrue +3（空跳，继续执行）
+        //   结果：入口只在哨兵模式或（车辆支持且开启）宠物模式时出现。
+        //   其余 3 个门控保留：capableShowingWebcam / isWebcamAvailable 解锁 CN；
+        //   canShowWebcam 仅作用于已进入的预览页，不影响首页入口是否显示。
         "4.64.1",
         147321515LL,
         "d464fc0af01e259dd2db337d4087f4f5",
-        "7a6ddc783db892ed57c31a253f487d12",
+        "de85f2c4c2e15f2379e985dfb90dc629",
         "1fa89dcdaba9ae7a9a5314240e841cbd", // 1.0.2 全解锁包，升级时从 .orig 重打
-        0x047EF5B9,                         // shouldShowVehicleCameraRow 必须保持原厂（入口哨兵门控）
+        "7a6ddc783db892ed57c31a253f487d12", // 1.0.4 入口门控包，可直接叠加本次 3 处小补丁
+        0,
         3,
+        8,
         {
             { 0x045BB97D, 101 }, // capableShowingWebcam
             { 0x03C4442B,  34 }, // isWebcamAvailable
@@ -126,6 +138,10 @@ static const TLBundleVersion kVersions[] = {
             { 0x047A51C7, { 0x92, 0x24, 0x16 }, { 0x8E, 0x24, 0x00 } }, // FinancingOverduePayment (idx 31, +0x1b60)
             { 0x047A51F1, { 0x92, 0x29, 0x15 }, { 0x8E, 0x29, 0x00 } }, // FinancingLeaseReturnBanner (idx 32, +0x1b8a)
             { 0x047A5220, { 0x92, 0x24, 0x11 }, { 0x8E, 0x24, 0x00 } }, // FinancingIDVerificationBanner (idx 33, +0x1bb9)
+            // shouldShowVehicleCameraRow (base 0x047EF5B9, #124090) 内的 3 处门控调整：
+            { 0x047EF5C2, { 0x92, 0x10, 0x00 }, { 0x8E, 0x10, 0x00 } }, // +0x09 JmpFalse interior/selfie → Jmp +0x10 → 0x19
+            { 0x047EF5D8, { 0x92, 0x09, 0x00 }, { 0x90, 0x03, 0x00 } }, // +0x1f JmpFalse canUseCamera → JmpTrue +3（空跳）
+            { 0x047EF5E1, { 0x92, 0x23, 0x00 }, { 0x90, 0x03, 0x00 } }, // +0x28 JmpFalse phoneKeyAuthorized → JmpTrue +3（空跳）
         },
     },
 };
@@ -240,7 +256,7 @@ static BOOL TLLooksPatched(int fd, const TLBundleVersion *ver) {
         if (TLReadFull(fd, b, 4, ver->funcs[i].off) != 4) return NO;
         if (memcmp(b, kTrueRet, 4) != 0) return NO;
     }
-    for (size_t i = 0; i < TL_JMP_COUNT; i++) {
+    for (size_t i = 0; i < ver->jmpCount; i++) {
         if (TLReadFull(fd, b, 3, ver->jmps[i].off) != 3) return NO;
         if (memcmp(b, ver->jmps[i].newb, 3) != 0) return NO;
     }
@@ -301,12 +317,15 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
     unlink(tmp.fileSystemRepresentation);
 
     NSString *md5 = TLFileMD5(path);
+    BOOL inPlaceUpgrade = NO;
     if (![md5 isEqualToString:[NSString stringWithUTF8String:ver->origMD5]]) {
         BOOL isLegacy = (ver->legacyPatchedMD5 != NULL &&
                          [md5 isEqualToString:[NSString stringWithUTF8String:ver->legacyPatchedMD5]]);
+        BOOL isPrevGated = (ver->prevGatedMD5 != NULL &&
+                            [md5 isEqualToString:[NSString stringWithUTF8String:ver->prevGatedMD5]]);
         if (isLegacy) {
-            // 1.0.2 全解锁包 -> 1.0.3+ 入口门控：当前 bundle 的 shouldShowVehicleCameraRow 已被
-            // 覆盖成 true，不能直接改；从 .orig 原始备份重新打新版补丁。
+            // 1.0.2 全解锁包：shouldShowVehicleCameraRow 已被覆盖成 true，不能直接改；
+            // 从 .orig 原始备份重新打新版补丁。
             NSString *backup = [path stringByAppendingString:kBackupSuffix];
             NSString *backupMD5 = [fm fileExistsAtPath:backup] ? TLFileMD5(backup) : nil;
             if (![backupMD5 isEqualToString:[NSString stringWithUTF8String:ver->origMD5]]) {
@@ -322,6 +341,10 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
                 return NO;
             }
             TLLog(@"legacy patched bundle detected (md5=%@), re-patching from original backup", md5);
+        } else if (isPrevGated) {
+            // 1.0.4 入口门控包：shouldShowVehicleCameraRow 还是原厂字节，只需叠加本次 3 处小补丁
+            inPlaceUpgrade = YES;
+            TLLog(@"previous gated bundle detected (md5=%@), applying incremental patches in place", md5);
         } else {
             TLLog(@"unsupported main.jsbundle md5=%@ for size %lld, Tesla %s expects %s; skip",
                   md5, (long long)st.st_size, ver->name, ver->origMD5);
@@ -330,26 +353,33 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
         }
     }
 
-    for (size_t i = 0; i < TL_JMP_COUNT; i++) {
-        uint8_t old[3] = {0};
-        if (TLReadFull(src, old, 3, ver->jmps[i].off) != 3 ||
-            memcmp(old, ver->jmps[i].oldb, 3) != 0) {
-            TLLog(@"unexpected bytes at 0x%08x (Tesla %s); abort patch", ver->jmps[i].off, ver->name);
-            close(src);
-            return NO;
+    if (!inPlaceUpgrade) {
+        // 原始输入（或原版备份）必须匹配每处旧字节
+        for (size_t i = 0; i < ver->jmpCount; i++) {
+            uint8_t old[3] = {0};
+            if (TLReadFull(src, old, 3, ver->jmps[i].off) != 3 ||
+                memcmp(old, ver->jmps[i].oldb, 3) != 0) {
+                TLLog(@"unexpected bytes at 0x%08x (Tesla %s); abort patch", ver->jmps[i].off, ver->name);
+                close(src);
+                return NO;
+            }
         }
     }
 
     // 首次打补丁前保留一份原版，供卸载/回滚
     NSString *backup = [path stringByAppendingString:kBackupSuffix];
     if (![fm fileExistsAtPath:backup]) {
-        NSError *err = nil;
-        if (![fm copyItemAtPath:path toPath:backup error:&err]) {
-            TLLog(@"backup failed (%@): %@", backup, err.localizedDescription);
-            close(src);
-            return NO;
+        if (inPlaceUpgrade) {
+            TLLog(@"warning: original backup missing (%@) during in-place upgrade; keep no backup", backup);
+        } else {
+            NSError *err = nil;
+            if (![fm copyItemAtPath:path toPath:backup error:&err]) {
+                TLLog(@"backup failed (%@): %@", backup, err.localizedDescription);
+                close(src);
+                return NO;
+            }
+            TLLog(@"backup saved: %@", backup);
         }
-        TLLog(@"backup saved: %@", backup);
     }
 
     int dst = open(tmp.fileSystemRepresentation, O_RDWR | O_CREAT | O_TRUNC, 0644);
@@ -386,7 +416,7 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
         }
     }
     if (ok) {
-        for (size_t i = 0; i < TL_JMP_COUNT; i++) {
+        for (size_t i = 0; i < ver->jmpCount; i++) {
             if (!TLWriteFull(dst, ver->jmps[i].newb, 3, ver->jmps[i].off)) { ok = NO; break; }
         }
     }
