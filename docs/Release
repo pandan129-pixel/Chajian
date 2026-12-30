@@ -6,20 +6,20 @@ Codename: ios
 Architectures: iphoneos-arm64 iphoneos-arm64e
 Components: main
 Description: Pandan 自用 iOS 插件源（roothide / rootless）
-Date: Mon, 28 Dec 2026 20:01:21 +0000
+Date: Wed, 30 Dec 2026 08:36:58 +0000
 Icon: file://CydiaIcon.png
 MD5Sum:
- 5cbd8e00927d4b1c566d4c54afb4cfb2 14409 Packages
- ab2a36b10fefe346f429735562ef4a1a 5007 Packages.gz
- ab207242e20ffc9b2d7d00995dd08831 5092 Packages.bz2
- e1462492407d1e540627957aeb6d7a8f 4564 Packages.xz
+ 2510ffb227efeced62e860c2efd10201 14409 Packages
+ d577e982ea9e18eecdad202867eb27d5 5006 Packages.gz
+ f79648516fac7479e6b3e5aff49d5dfa 5095 Packages.bz2
+ 0c0d6d514588b013d2ee0eb594b69a4c 4560 Packages.xz
 SHA1:
- ae94dd591e1c867e35e8167742d993f9fd09bb5f 14409 Packages
- a3c16320fdc5fc86f40a3999f4415a127522ba23 5007 Packages.gz
- 0b09a1ab25cdfe3241dea8bc6e0a1c4cde2e2882 5092 Packages.bz2
- e5eba65d869da26c8d304d377752e2a9ab245e3d 4564 Packages.xz
+ 620df57b257b6f36178d62b7fde4804b37ab977d 14409 Packages
+ 112fffd1cd1df3b833eb8baa787e4d87fe3656b1 5006 Packages.gz
+ 0e495b7d2d3a997ae4c30f88cde60a3fb6b1df95 5095 Packages.bz2
+ a9952db72dcf042ee185270f42055d2ff2e20f85 4560 Packages.xz
 SHA256:
- cb8a8f231cf08f90d7b2c5b99f1861ddb003f5b1a5fe4eec2f1ccd2e1b0d94f5 14409 Packages
- 1f992fc2ecd3f93491c60b1a09a8d9c9c2504b7d4185945f8269194e6783e1ff 5007 Packages.gz
- b90c18601913005659dac4ddd7ff7df04cff39ad2b8b9c57dc4c2c1d477f0661 5092 Packages.bz2
- ed0b32f0f716cabbba0cc6fe2419cbfa6cfc5d047bb3202fbcf9c0e623b05c6d 4564 Packages.xz
+ 131edac98254c5b8b4437bb0d3ab8ef238dbf5cb4aae40624da1330a667ae399 14409 Packages
+ dcdc053b746065da039856e3d2c39af94d4c2fc27ac3d55f480de7ac0d303480 5006 Packages.gz
+ 6de8f6bc9b13fd85c703caf65ed8e1fcf83ee8c97c087e150924d25609b08ac7 5095 Packages.bz2
+ 8555c51c8449f5450169f8514447167e6923d73ece36745440e016078ca122fe 4560 Packages.xz

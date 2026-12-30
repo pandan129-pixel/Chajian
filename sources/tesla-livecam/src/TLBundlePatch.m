@@ -65,17 +65,19 @@ typedef struct {
     off_t size;
     const char *origMD5;
     const char *patchedMD5;
+    uint8_t funcCount;
     TLFuncPatch funcs[TL_FUNC_COUNT];
     TLJmpPatch jmps[TL_JMP_COUNT];
 } TLBundleVersion;
 
 static const TLBundleVersion kVersions[] = {
     {
-        // 上游 v5 基准：Tesla iOS 4.63.5 (4961)
+        // 上游 v5 基准：Tesla iOS 4.63.5 (4961)，保持上游完整 4 函数版本
         "4.63.5",
         130755079LL,
         "e57981d142202c119183483525663411",
         "4306efc42e047554a87ccfbd95469e93",
+        4,
         {
             { 0x03B88A38, 101 }, // capableShowingWebcam (#101747)
             { 0x03D78936,  77 }, // shouldShowVehicleCameraRow (#115031)
@@ -95,15 +97,22 @@ static const TLBundleVersion kVersions[] = {
         // 函数 ID：capableShowingWebcam #109262, shouldShowVehicleCameraRow #124090,
         //         isWebcamAvailable #39100, VehicleCamerasScreen canShowWebcam #159347,
         //         VehicleCTARow #121794 (base 0x047A3667, 7683 B)
+        //
+        // 1.0.3 哨兵门控：不再替换 shouldShowVehicleCameraRow，保留原厂
+        //   canUseCamera && phoneKeyAuthorized && (sentryModeEnabled || dogModeEnabled)
+        // 以及 supportsWebcamInteriorOnly/supportsSelfieCamera 判断；只在哨兵/宠物模式开启时显示入口。
+        // 其余 3 个门控保留：capableShowingWebcam / isWebcamAvailable 解锁 CN；
+        // canShowWebcam 仅作用于已进入的预览页，不影响首页入口是否显示。
         "4.64.1",
         147321515LL,
         "d464fc0af01e259dd2db337d4087f4f5",
-        "1fa89dcdaba9ae7a9a5314240e841cbd",
+        "7a6ddc783db892ed57c31a253f487d12",
+        3,
         {
             { 0x045BB97D, 101 }, // capableShowingWebcam
-            { 0x047EF5B9,  77 }, // shouldShowVehicleCameraRow
             { 0x03C4442B,  34 }, // isWebcamAvailable
             { 0x04DBAA08, 213 }, // canShowWebcam (VehicleCamerasScreen, 多了 _isAppActive 检查)
+            { 0, 0 },
         },
         {
             { 0x047A4A36, { 0x92, 0x71, 0x46 }, { 0x8E, 0x71, 0x00 } }, // VehicleChargingBalanceRow (idx 7, +0x13cf)
@@ -221,7 +230,7 @@ static BOOL TLWriteTrailingSHA1(int fd, off_t size) {
 
 static BOOL TLLooksPatched(int fd, const TLBundleVersion *ver) {
     uint8_t b[4];
-    for (size_t i = 0; i < TL_FUNC_COUNT; i++) {
+    for (size_t i = 0; i < ver->funcCount; i++) {
         if (TLReadFull(fd, b, 4, ver->funcs[i].off) != 4) return NO;
         if (memcmp(b, kTrueRet, 4) != 0) return NO;
     }
@@ -333,7 +342,7 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
     close(src);
 
     if (ok) {
-        for (size_t i = 0; i < TL_FUNC_COUNT; i++) {
+        for (size_t i = 0; i < ver->funcCount; i++) {
             uint32_t len = ver->funcs[i].len;
             uint8_t *body = calloc(1, len);
             if (!body) { ok = NO; break; }

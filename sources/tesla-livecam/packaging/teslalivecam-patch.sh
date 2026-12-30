@@ -48,9 +48,10 @@ patch_bundle() {
             jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
             ;;
         147321515)
+            # 1.0.3 哨兵门控：不替换 shouldShowVehicleCameraRow(0x047EF5B9)，只替换其余 3 个
             orig=d464fc0af01e259dd2db337d4087f4f5
-            patched=1fa89dcdaba9ae7a9a5314240e841cbd
-            funcs=("0x045BB97D 101" "0x047EF5B9 77" "0x03C4442B 34" "0x04DBAA08 213")
+            patched=7a6ddc783db892ed57c31a253f487d12
+            funcs=("0x045BB97D 101" "0x03C4442B 34" "0x04DBAA08 213")
             jmp_off=("0x047A4A36" "0x047A5185" "0x047A51C7" "0x047A51F1" "0x047A5220")
             jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
             ;;

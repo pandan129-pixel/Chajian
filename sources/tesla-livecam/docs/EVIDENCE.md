@@ -217,3 +217,29 @@ main.jsbundle already patched (Tesla 4.64.1): .../main.jsbundle
 - `launchctl list` 中 `UIKitApplication:com.teslamotors.TeslaApp[...]` 存活，status 0；
   `/private/var/mobile/Library/Logs/CrashReporter/` 无新 Tesla crash。
 - 未验证：UI 肉眼看首页「实时摄像头」行（需用户目视；插件侧日志/补丁/钩子全部就绪）。
+
+---
+
+## 7. 1.0.3 入口门控改动（本地验证，设备离线）
+
+用户反馈「没开哨兵模式首页也一直出现实时摄像头入口」，要求改回：只在哨兵/宠物模式开启时显示入口。
+
+改动（仅 4.64.1；4.63.5 保持旧 4 函数版本）：
+
+- 补丁函数从 4 个减为 3 个：`capableShowingWebcam`（0x045BB97D, 101B）、`isWebcamAvailable`（0x03C4442B, 34B）、
+  `canShowWebcam`（0x04DBAA08, 213B）；**`shouldShowVehicleCameraRow`（0x047EF5B9, 77B）不再替换**，保留原厂
+  `canUseCamera && phoneKeyAuthorized && (sentryModeEnabled || dogModeEnabled)` + interior/selfie 判断。
+- 5 处横幅 Jmp 不变；4.64.1 新 patched md5：`7a6ddc783db892ed57c31a253f487d12`。
+- `TLBundleVersion.funcCount`：4.63.5=4，4.64.1=3；`teslalivecam-patch.sh` 同步为 3 函数 + 新 md5。
+
+本地验证（对下载自 `.28` 的 4.64.1 原版 `main.jsbundle`，md5 `d464fc0a...`）：
+
+- 原生 `teslalivecam-patcher --patch` 输出 `main.jsbundle patched OK (Tesla 4.64.1, md5=7a6ddc78...)`
+- bash 兜底脚本同样输出 `patched OK (size 147321515, md5=7a6ddc78...)`
+- Python 断言：输出 md5 == `7a6ddc78...`、末尾 SHA1 有效、`shouldShowVehicleCameraRow` 77B 与原始逐字节相同、
+  其余 3 函数为 `78 00 5c 00` + 全 0、5 处 JmpFalse 新字节正确。
+- 1.0.3 deb：arm64e SHA256 `767d3a92c40c3e0528639ee5f443889b816d0d4c1cd25f9b5b01d7e5a3b43546`；
+  arm64 `337ff958267e44600ea02db7e098eca4cb8e9734b31398e84cb474c33f845796`。
+
+**未上机**：做完时 `.28` SSH 不可达（Connection refused）。设备上仍是 1.0.2（bundle md5 `1fa89dcd...`）；
+上线后需安装 1.0.3 重打 bundle（`7a6ddc78...`），再确认：没开哨兵首页无入口；开哨兵且手机钥匙已授权后入口出现、可看实时摄像头。

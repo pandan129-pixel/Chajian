@@ -149,7 +149,7 @@ SHA256: a60c0ae5c370befa4ec0b8af3b19615a137e7dc66d7422123f9a625728697fd5
 
 Package: com.pandan.teslalivecam
 Name: Tesla 实时摄像头 (LiveCam)
-Version: 1.0.2
+Version: 1.0.3
 Architecture: iphoneos-arm64
 Section: Tweaks
 Priority: optional
@@ -157,15 +157,15 @@ Maintainer: pandan
 Author: pandan
 Depends: firmware (>= 17.0), mobilesubstrate
 Description: 解锁国区 Tesla iOS 4.63.5 / 4.64.1 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在匹配版本的 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
-Filename: ./debs/com.pandan.teslalivecam_1.0.2_iphoneos-arm64.deb
-Size: 45504
-MD5sum: ab3508004d363502dd97376e659a7b6e
-SHA1: a6d2131be1c99820f9b8dabc4e258aad2f313a80
-SHA256: f1eb257de319655fcaa59dc66fa8d6c3db729c3e938a8bb5fa6e590d1adc6970
+Filename: ./debs/com.pandan.teslalivecam_1.0.3_iphoneos-arm64.deb
+Size: 45062
+MD5sum: 043a2cf1c58c42d69a3ccfe292915c0c
+SHA1: 341b311cad2d936845bc47061b8553c994e5ee58
+SHA256: 337ff958267e44600ea02db7e098eca4cb8e9734b31398e84cb474c33f845796
 
 Package: com.pandan.teslalivecam
 Name: Tesla 实时摄像头 (LiveCam)
-Version: 1.0.2
+Version: 1.0.3
 Architecture: iphoneos-arm64e
 Section: Tweaks
 Priority: optional
@@ -173,11 +173,11 @@ Maintainer: pandan
 Author: pandan
 Depends: firmware (>= 17.0), mobilesubstrate
 Description: 解锁国区 Tesla iOS 4.63.5 / 4.64.1 的实时摄像头入口与预览页，移除首页账户待办横幅，并修复缺少 keychain-access-groups 时的钥匙串读取。仅在匹配版本的 Hermes v96 原版 bundle 上生效；车机侧需已满足实时摄像头条件。
-Filename: ./debs/com.pandan.teslalivecam_1.0.2_iphoneos-arm64e.deb
-Size: 45488
-MD5sum: 5cf8cd90298e475b8825ba400e5c3106
-SHA1: da44639fd9d87da0596854c0b0ff71827167e69a
-SHA256: db5ac4e43e182fcda818d4077a70fadc2ed9766c4cbe8a5716341e96f62ac5c2
+Filename: ./debs/com.pandan.teslalivecam_1.0.3_iphoneos-arm64e.deb
+Size: 45048
+MD5sum: e24c244f89935a6a023ef69177ed2cc5
+SHA1: fe6497b3a591a8138a4aed41dcd4a21f5a538b89
+SHA256: 767d3a92c40c3e0528639ee5f443889b816d0d4c1cd25f9b5b01d7e5a3b43546
 
 Package: com.pandan.watrans
 Name: WATrans
