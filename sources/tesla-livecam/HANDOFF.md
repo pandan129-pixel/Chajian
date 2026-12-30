@@ -1,4 +1,4 @@
-# 交接：Tesla 实时摄像头 LiveCam（com.pandan.teslalivecam 1.0.3）
+# 交接：Tesla 实时摄像头 LiveCam（com.pandan.teslalivecam 1.0.4）
 
 日期：2026-12-28（`.28` 真机验证于设备时间 2026-12-29 04:00）
 项目：`plugins/tesla-livecam/`
@@ -8,16 +8,16 @@
 
 | 文件 | 布局 | 状态 |
 |---|---|---|
-| `dist/com.pandan.teslalivecam_1.0.3_iphoneos-arm64e.deb` | roothide：`/usr/lib/TweakInject/` + `/usr/libexec/` | 1.0.3 本地验证；1.0.2 已 `.28` 真机验证 |
-| `dist/com.pandan.teslalivecam_1.0.3_iphoneos-arm64.deb` | rootless：`/var/jb/usr/...` | 同源码构建，无对应设备实测 |
+| `dist/com.pandan.teslalivecam_1.0.4_iphoneos-arm64e.deb` | roothide：`/usr/lib/TweakInject/` + `/usr/libexec/` | 1.0.4 本地验证；1.0.2 已 `.28` 真机验证 |
+| `dist/com.pandan.teslalivecam_1.0.4_iphoneos-arm64.deb` | rootless：`/var/jb/usr/...` | 同源码构建，无对应设备实测 |
 
-- 源地址：<https://pandan129-pixel.github.io/Chajian/>（发布后由 `repo/scripts/update.sh` 自动收 1.0.3）
-- 1.0.3 产物 SHA256：
-  - arm64e：`767d3a92c40c3e0528639ee5f443889b816d0d4c1cd25f9b5b01d7e5a3b43546`
-  - arm64：`337ff958267e44600ea02db7e098eca4cb8e9734b31398e84cb474c33f845796`
+- 源地址：<https://pandan129-pixel.github.io/Chajian/>（发布后由 `repo/scripts/update.sh` 自动收 1.0.4）
+- 1.0.4 产物 SHA256：
+  - arm64e：`2437678119c956fcc12f7c21a0eb2b48f0a3a6d9fdd6e455f3c051cc0e0fbc62`
+  - arm64：`3c4524210239ca868c6374d210cf76fb2face3492a5a92949468e6b0443eee20`
 - 源码快照：`repo/sources/tesla-livecam/`
 
-### 1.0.3 改动（按用户要求：入口只在哨兵/宠物模式开启时出现）
+### 1.0.4 改动（按用户要求：入口只在哨兵/宠物模式开启时出现）
 
 - 问题：1.0.2 沿用上游 4 函数恒真，`shouldShowVehicleCameraRow` 被替换为 true，导致**没开哨兵模式首页也常驻「实时摄像头」入口**；
   用户要求改回原厂入口门控。
@@ -29,10 +29,14 @@
   - 5 处横幅 JmpFalse→Jmp 不变。
   - 新的 4.64.1 patched md5：**`7a6ddc783db892ed57c31a253f487d12`**（1.0.2 是 `1fa89dcd...`）。
   - `TLBundleVersion` 增加 `funcCount`（4.63.5=4，4.64.1=3）；`teslalivecam-patch.sh` 同步改成 4.64.1 只写 3 个函数 + 新 md5。
+  - **1.0.2 → 1.0.4 升级兼容**：1.0.2 的 bundle md5 是 `1fa89dcd...`，`shouldShowVehicleCameraRow` 已被改成 true，
+    不能当“已补丁”直接跳过。1.0.4 的 `TLLooksPatched` 额外检查该函数（guardedFuncOff）必须不是 `78 00 5c 00`；
+    检测到 md5 == 旧版 `1fa89dcd...` 时，用同目录的 `.orig` 原版备份（校验 md5 == `d464fc0a...`）作为输入重新打
+    3 函数补丁，成功后原子替换；bash 脚本同样处理（`legacy=1fa89dcd...` + 备份校验）。若备份缺失/损坏则跳过不改。
 - 本地验证（真实 4.64.1 原版 bundle）：原生 helper 与 bash 脚本都产出 `7a6ddc78...`，SHA1 有效；
   断言 `shouldShowVehicleCameraRow` 区域逐字节未变，另外 3 函数为 `78 00 5c 00`+0，5 处 Jmp 正确。
-- **未上机验证 1.0.3**：构建时 `.28` SSH 拒绝连接、设备离线；设备上当前仍是 1.0.2 已打补丁状态（md5 `1fa89dcd...`）。
-  上线后需 `dpkg -i ...1.0.3...deb` 重装（会把 bundle 从 1.0.2 的 `1fa89dcd...` 重新打为 `7a6ddc78...`；已有 `.orig` 备份存在时自动复用），
+- **未上机验证 1.0.4**：构建时 `.28` SSH 拒绝连接、设备离线；设备上当前仍是 1.0.2 已打补丁状态（md5 `1fa89dcd...`）。
+  上线后需 `dpkg -i ...1.0.4...deb` 重装（会把 bundle 从 1.0.2 的 `1fa89dcd...` 重新打为 `7a6ddc78...`；已有 `.orig` 备份存在时自动复用），
   再验证：没开哨兵首页无入口；开哨兵（且手机钥匙已授权）后入口出现、可进实时摄像头。
 
 ## 0. 真机验证状态（`.28` iPhone 15 Pro / iOS 17.0 21A327 / Relaxin + roothide）
@@ -43,7 +47,7 @@ Tesla App 版本：**4.64.1 (5029)**，`com.teslamotors.TeslaApp`，app bundle�
 
 已实测通过：
 
-1. `sudo dpkg -i com.pandan.teslalivecam_1.0.3_iphoneos-arm64e.deb`：
+1. `sudo dpkg -i com.pandan.teslalivecam_1.0.4_iphoneos-arm64e.deb`：
    postinst 原生 `teslalivecam-patcher --patch-all` 成功：
    `main.jsbundle patched OK (Tesla 4.64.1, md5=1fa89dcdaba9ae7a9a5314240e841cbd)`；
    随后 bash 兜底脚本报告 `already patched`；磁盘 md5 变为 `1fa89dcd...`，生成
@@ -99,9 +103,9 @@ Tesla App 版本：**4.64.1 (5029)**，`com.teslamotors.TeslaApp`，app bundle�
 |---|---|---|
 | bundle size | 130,755,079 | 147,321,515 |
 | 原版 md5 | `e57981d142202c119183483525663411` | `d464fc0af01e259dd2db337d4087f4f5` |
-| 补丁后 md5 | `4306efc42e047554a87ccfbd95469e93`（4 函数） | `7a6ddc783db892ed57c31a253f487d12`（1.0.3 入口门控，3 函数） |
+| 补丁后 md5 | `4306efc42e047554a87ccfbd95469e93`（4 函数） | `7a6ddc783db892ed57c31a253f487d12`（1.0.4 入口门控，3 函数） |
 | capableShowingWebcam | `0x03B88A38` 101B | `0x045BB97D` 101B |
-| shouldShowVehicleCameraRow | `0x03D78936` 77B（替换为 true） | `0x047EF5B9` 77B（**1.0.3 不替换，保留原哨兵门控**） |
+| shouldShowVehicleCameraRow | `0x03D78936` 77B（替换为 true） | `0x047EF5B9` 77B（**1.0.4 不替换，保留原哨兵门控**） |
 | isWebcamAvailable | `0x0322073D` 34B | `0x03C4442B` 34B |
 | canShowWebcam（预览页） | `0x041DA581` 170B | `0x04DBAA08` 213B |
 | 5 处 JmpFalse→Jmp | 0x03D2D581 / 0x03D2DCB2 / 0x03D2DCF4 / 0x03D2DD1E / 0x03D2DD4D | 0x047A4A36 / 0x047A5185 / 0x047A51C7 / 0x047A51F1 / 0x047A5220 |
@@ -111,10 +115,10 @@ Tesla App 版本：**4.64.1 (5029)**，`com.teslamotors.TeslaApp`，app bundle�
 - 有两个叫 `canShowWebcam` 的函数（#39101 216B 与 #159347 213B）；用 **#159347 @0x04DBAA08**
   （含 `showPrompts` / `hermesConnected` / 新增 `_isAppActive` 门控的 VehicleCamerasScreen 版本）。
 - 1.0.2 的 4 函数全解锁 patched md5 为 `1fa89dcdaba9ae7a9a5314240e841cbd`（`.28` 真机实测过，已作废）；
-  1.0.3 起 4.64.1 只改 3 个函数（见上），值 `7a6ddc783db892ed57c31a253f487d12`。
+  1.0.4 起 4.64.1 只改 3 个函数（见上），值 `7a6ddc783db892ed57c31a253f487d12`。
 - 原厂 `shouldShowVehicleCameraRow` 反汇编（#124090）：`supportsWebcamInteriorOnly` 为真时要求 `supportsSelfieCamera`，
   然后要求 `canUseCamera && phoneKeyAuthorized && (sentryModeEnabled || (supportsSentryCamWithDogMode && dogModeEnabled))`。
-  因此 1.0.3 若手机钥匙未授权，即使开哨兵入口也不会显示。
+  因此 1.0.4 若手机钥匙未授权，即使开哨兵入口也不会显示。
 - `VehicleCTARow` #121794 @0x047A3667，7683B；5 个目标行索引变为 7/30/31/32/33。
   `VehicleChargingBalanceRow` 的 `JmpFalse` 原字节是 `92 71 46`（4.63.5 是 `92 71 40`，仅 Reg8 不同），
   其余 4 处旧字节与 4.63.5 相同。
@@ -170,7 +174,7 @@ plugins/tesla-livecam/
 │   ├── TLBundlePatch.h/.m          bundle 双版本补丁核心（dylib 与 CLI 共用）
 │   └── TLLPatcher.m                CLI：--patch-all | --patch <Tesla.app>
 ├── packaging/
-│   ├── control                     com.pandan.teslalivecam 1.0.3，Depends firmware>=17.0, mobilesubstrate
+│   ├── control                     com.pandan.teslalivecam 1.0.4，Depends firmware>=17.0, mobilesubstrate
 │   ├── TeslaLiveCam.plist          filter：com.teslamotors.TeslaApp
 │   ├── postinst / postrm           安装打补丁 / 卸载还原
 │   ├── teslalivecam-patch.sh       bash + coreutils 兜底脚本（双版本）

@@ -37,12 +37,13 @@ patch_bundle() {
     local sz
     sz=$(wc -c < "$f" | tr -d ' \t')
 
-    local orig patched spec off len i
+    local orig patched legacy spec off len i
     local -a funcs jmp_off jmp_new
     case "$sz" in
         130755079)
             orig=e57981d142202c119183483525663411
             patched=4306efc42e047554a87ccfbd95469e93
+            legacy=""
             funcs=("0x03B88A38 101" "0x03D78936 77" "0x0322073D 34" "0x041DA581 170")
             jmp_off=("0x03D2D581" "0x03D2DCB2" "0x03D2DCF4" "0x03D2DD1E" "0x03D2DD4D")
             jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
@@ -51,6 +52,7 @@ patch_bundle() {
             # 1.0.3 哨兵门控：不替换 shouldShowVehicleCameraRow(0x047EF5B9)，只替换其余 3 个
             orig=d464fc0af01e259dd2db337d4087f4f5
             patched=7a6ddc783db892ed57c31a253f487d12
+            legacy=1fa89dcdaba9ae7a9a5314240e841cbd   # 1.0.2 全解锁包
             funcs=("0x045BB97D 101" "0x03C4442B 34" "0x04DBAA08 213")
             jmp_off=("0x047A4A36" "0x047A5185" "0x047A51C7" "0x047A51F1" "0x047A5220")
             jmp_new=("8e7100" "8e3c00" "8e2400" "8e2900" "8e2400")
@@ -61,19 +63,30 @@ patch_bundle() {
             ;;
     esac
 
-    local md5
+    local md5 srcf="$f"
     md5=$(md5sum "$f")
     md5=${md5%% *}
     if [ "$md5" = "$patched" ]; then
         echo "main.jsbundle already patched: $f"
         return 0
     fi
-    if [ "$md5" != "$orig" ]; then
+
+    local bak="$f$BACKUP_SUFFIX"
+    if [ -n "$legacy" ] && [ "$md5" = "$legacy" ]; then
+        local bmd5
+        bmd5=$([ -f "$bak" ] && md5sum "$bak")
+        bmd5=${bmd5%% *}
+        if [ "$bmd5" != "$orig" ]; then
+            echo "legacy patched bundle detected but original backup missing/invalid ($bak); skip $f"
+            return 0
+        fi
+        echo "legacy 1.0.2 patched bundle detected, re-patching from original backup: $f"
+        srcf="$bak"
+    elif [ "$md5" != "$orig" ]; then
         echo "main.jsbundle md5 mismatch (size $sz): $md5 -> skip $f"
         return 0
     fi
 
-    local bak="$f$BACKUP_SUFFIX"
     if [ ! -f "$bak" ]; then
         cp -p "$f" "$bak" 2>/dev/null || cp "$f" "$bak" || { echo "backup failed: $bak"; return 1; }
         echo "backup saved: $bak"
@@ -81,7 +94,7 @@ patch_bundle() {
 
     local tmp="$f$TMP_SUFFIX"
     rm -f "$tmp"
-    cp "$f" "$tmp" || { echo "create temp failed: $tmp"; return 1; }
+    cp "$srcf" "$tmp" || { echo "create temp failed: $tmp"; return 1; }
 
     # 4 个门控函数整体替换为 78 00 5c 00 + 0x00 填充
     for spec in "${funcs[@]}"; do

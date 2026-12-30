@@ -65,6 +65,8 @@ typedef struct {
     off_t size;
     const char *origMD5;
     const char *patchedMD5;
+    const char *legacyPatchedMD5; // 旧版全解锁包 md5（升级时需从 .orig 备份重打），可为 NULL
+    uint32_t guardedFuncOff;      // 新版要求保持原厂字节（!= LoadConstTrue）的函数偏移，0 表示无
     uint8_t funcCount;
     TLFuncPatch funcs[TL_FUNC_COUNT];
     TLJmpPatch jmps[TL_JMP_COUNT];
@@ -77,6 +79,8 @@ static const TLBundleVersion kVersions[] = {
         130755079LL,
         "e57981d142202c119183483525663411",
         "4306efc42e047554a87ccfbd95469e93",
+        NULL,
+        0,
         4,
         {
             { 0x03B88A38, 101 }, // capableShowingWebcam (#101747)
@@ -107,6 +111,8 @@ static const TLBundleVersion kVersions[] = {
         147321515LL,
         "d464fc0af01e259dd2db337d4087f4f5",
         "7a6ddc783db892ed57c31a253f487d12",
+        "1fa89dcdaba9ae7a9a5314240e841cbd", // 1.0.2 全解锁包，升级时从 .orig 重打
+        0x047EF5B9,                         // shouldShowVehicleCameraRow 必须保持原厂（入口哨兵门控）
         3,
         {
             { 0x045BB97D, 101 }, // capableShowingWebcam
@@ -238,6 +244,11 @@ static BOOL TLLooksPatched(int fd, const TLBundleVersion *ver) {
         if (TLReadFull(fd, b, 3, ver->jmps[i].off) != 3) return NO;
         if (memcmp(b, ver->jmps[i].newb, 3) != 0) return NO;
     }
+    // 入口门控版要求该函数仍是原厂字节；旧的 1.0.2 全解锁包这里是 78 00 5c 00，不能当成已补丁
+    if (ver->guardedFuncOff != 0) {
+        if (TLReadFull(fd, b, 4, ver->guardedFuncOff) != 4) return NO;
+        if (memcmp(b, kTrueRet, 4) == 0) return NO;
+    }
     return YES;
 }
 
@@ -291,10 +302,32 @@ BOOL TLPatchBundleAtPath(NSString *appBundlePath, BOOL *changed) {
 
     NSString *md5 = TLFileMD5(path);
     if (![md5 isEqualToString:[NSString stringWithUTF8String:ver->origMD5]]) {
-        TLLog(@"unsupported main.jsbundle md5=%@ for size %lld, Tesla %s expects %s; skip",
-              md5, (long long)st.st_size, ver->name, ver->origMD5);
-        close(src);
-        return NO;
+        BOOL isLegacy = (ver->legacyPatchedMD5 != NULL &&
+                         [md5 isEqualToString:[NSString stringWithUTF8String:ver->legacyPatchedMD5]]);
+        if (isLegacy) {
+            // 1.0.2 全解锁包 -> 1.0.3+ 入口门控：当前 bundle 的 shouldShowVehicleCameraRow 已被
+            // 覆盖成 true，不能直接改；从 .orig 原始备份重新打新版补丁。
+            NSString *backup = [path stringByAppendingString:kBackupSuffix];
+            NSString *backupMD5 = [fm fileExistsAtPath:backup] ? TLFileMD5(backup) : nil;
+            if (![backupMD5 isEqualToString:[NSString stringWithUTF8String:ver->origMD5]]) {
+                TLLog(@"legacy patched bundle detected (md5=%@) but original backup missing/invalid (%@); "
+                      @"cannot re-patch, skip", md5, backup);
+                close(src);
+                return NO;
+            }
+            close(src);
+            src = open(backup.fileSystemRepresentation, O_RDONLY);
+            if (src < 0) {
+                TLLog(@"open original backup failed (%@): %s", backup, strerror(errno));
+                return NO;
+            }
+            TLLog(@"legacy patched bundle detected (md5=%@), re-patching from original backup", md5);
+        } else {
+            TLLog(@"unsupported main.jsbundle md5=%@ for size %lld, Tesla %s expects %s; skip",
+                  md5, (long long)st.st_size, ver->name, ver->origMD5);
+            close(src);
+            return NO;
+        }
     }
 
     for (size_t i = 0; i < TL_JMP_COUNT; i++) {

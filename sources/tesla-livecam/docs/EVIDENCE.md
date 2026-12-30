@@ -220,7 +220,7 @@ main.jsbundle already patched (Tesla 4.64.1): .../main.jsbundle
 
 ---
 
-## 7. 1.0.3 入口门控改动（本地验证，设备离线）
+## 7. 1.0.4 入口门控改动（本地验证，设备离线）
 
 用户反馈「没开哨兵模式首页也一直出现实时摄像头入口」，要求改回：只在哨兵/宠物模式开启时显示入口。
 
@@ -238,8 +238,14 @@ main.jsbundle already patched (Tesla 4.64.1): .../main.jsbundle
 - bash 兜底脚本同样输出 `patched OK (size 147321515, md5=7a6ddc78...)`
 - Python 断言：输出 md5 == `7a6ddc78...`、末尾 SHA1 有效、`shouldShowVehicleCameraRow` 77B 与原始逐字节相同、
   其余 3 函数为 `78 00 5c 00` + 全 0、5 处 JmpFalse 新字节正确。
-- 1.0.3 deb：arm64e SHA256 `767d3a92c40c3e0528639ee5f443889b816d0d4c1cd25f9b5b01d7e5a3b43546`；
-  arm64 `337ff958267e44600ea02db7e098eca4cb8e9734b31398e84cb474c33f845796`。
+- 1.0.4 升级路径本地验证（1.0.2 已装设备场景）：
+  初始 `main.jsbundle` = 1.0.2 全解锁版（md5 `1fa89dcdaba9ae7a9a5314240e841cbd`）+ `.orig` 原版备份
+  （md5 `d464fc0af01e259dd2db337d4087f4f5`）。原生 helper 与 bash 脚本都输出
+  `legacy patched bundle detected ... re-patching from original backup` → `patched OK (md5=7a6ddc78...)`；
+  结果 `shouldShowVehicleCameraRow` 恢复原厂字节，`.orig` 仍保持原版 md5；再次运行输出 `already patched`。
+  若 `.orig` 缺失/损坏则跳过不改（不会把 1.0.2 误判为已是最新）。
+- 1.0.4 deb：arm64e SHA256 `2437678119c956fcc12f7c21a0eb2b48f0a3a6d9fdd6e455f3c051cc0e0fbc62`；
+  arm64 `3c4524210239ca868c6374d210cf76fb2face3492a5a92949468e6b0443eee20`。
 
 **未上机**：做完时 `.28` SSH 不可达（Connection refused）。设备上仍是 1.0.2（bundle md5 `1fa89dcd...`）；
-上线后需安装 1.0.3 重打 bundle（`7a6ddc78...`），再确认：没开哨兵首页无入口；开哨兵且手机钥匙已授权后入口出现、可看实时摄像头。
+上线后需安装 1.0.4 重打 bundle（`7a6ddc78...`），再确认：没开哨兵首页无入口；开哨兵且手机钥匙已授权后入口出现、可看实时摄像头。
